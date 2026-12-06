@@ -1,0 +1,11 @@
+{
+  "name": "phaseledger",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.cjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  }
+}

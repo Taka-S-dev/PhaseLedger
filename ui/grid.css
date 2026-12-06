@@ -1,0 +1,58 @@
+﻿body .wrap{max-width:none}
+.sheet-panel>h2{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.sheet-help{margin:0;padding:7px 14px;font-size:12px;color:var(--muted)}
+.sheet-scroll{overflow:auto;max-height:calc(100vh - 240px);min-height:180px;position:relative}
+.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
+.sheet th,.sheet td{height:36px;padding:5px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
+.sheet th{position:sticky;top:0;height:34px;z-index:3;user-select:none}
+/* 詳細・開発アイテム・機能・工程の4列を左に固定する */
+.sheet th:nth-child(-n+4),.sheet td:nth-child(-n+4){position:sticky;z-index:2}
+.sheet th:nth-child(1),.sheet td:nth-child(1){left:var(--frozen-0);text-align:center;padding-left:4px;padding-right:4px}
+.sheet th:nth-child(2),.sheet td:nth-child(2){left:var(--frozen-1)}
+.sheet th:nth-child(3),.sheet td:nth-child(3){left:var(--frozen-2)}
+.sheet th:nth-child(4),.sheet td:nth-child(4){left:var(--frozen-3);box-shadow:3px 0 5px rgba(0,0,0,.12)}
+.sheet th:nth-child(-n+4){z-index:4}
+.sheet td[aria-readonly=true]{color:var(--muted)}
+.sheet td:focus,.sheet td.active-cell{outline:2px solid var(--accent);outline-offset:-2px;background:var(--wip-bg)}
+.sheet td.editing{position:relative;overflow:visible;padding:0;z-index:5;display:table-cell}
+.sheet td:nth-child(-n+4).editing{position:sticky}
+.sheet .grid-input{width:100%;height:35px;min-width:0;border-radius:0;padding:3px 6px;background:var(--panel)}
+.sheet td:has(.grid-today) .grid-input{padding-right:47px;font-size:12px}
+.sheet .grid-today{position:absolute;right:1px;top:3px;padding:3px;font-size:11px}
+.sheet button{font-size:12px;padding:2px 6px}
+.col-resize{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none}
+.col-resize:hover{background:var(--accent)}
+.sheet td.in-range{background:color-mix(in srgb,var(--accent) 22%,var(--panel));--rt:0 0 transparent;--rb:0 0 transparent;--rl:0 0 transparent;--rr:0 0 transparent;box-shadow:inset 0 var(--rt),inset 0 var(--rb),inset var(--rl),inset var(--rr)}
+.sheet td.in-range.rt{--rt:2px 0 var(--accent)}.sheet td.in-range.rb{--rb:-2px 0 var(--accent)}
+.sheet td.in-range.rl{--rl:2px 0 0 var(--accent)}.sheet td.in-range.rr{--rr:-2px 0 0 var(--accent)}
+.sheet td.in-range.active-cell{background:var(--panel)}
+.sheet tr.new-row td{border-top:1px dashed var(--line);color:var(--muted)}
+.sheet tr.new-row td:nth-child(4){box-shadow:3px 0 5px rgba(0,0,0,.12)}
+/* The frame follows the table instead of stretching across the window. */
+.sheet-panel,.panel:has(.matrix){width:fit-content;max-width:100%}
+/* Rows of one function share a band; a line marks where the next function or item starts. */
+.sheet tr.band td:not(.in-range):not(.active-cell):not(:focus){background:color-mix(in srgb,var(--ink) 4%,var(--panel))}
+.sheet tr.fn-start td{border-top:1px solid color-mix(in srgb,var(--muted) 45%,var(--panel))}
+.sheet tr.item-start td{border-top:2px solid color-mix(in srgb,var(--muted) 75%,var(--panel))}
+.sheet td.repeat{color:color-mix(in srgb,var(--muted) 65%,var(--panel))}
+.grid-menu{position:fixed;z-index:60;min-width:230px;padding:5px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.grid-menu button{display:flex;width:100%;justify-content:space-between;gap:24px;border:0;background:transparent;padding:7px 10px;font-size:12.5px;text-align:left;color:var(--ink);border-radius:5px}
+.grid-menu button:hover,.grid-menu button:focus-visible{background:var(--wip-bg);outline:none}
+.grid-menu button[data-grid-menu=delete]{color:var(--over)}
+.grid-menu kbd{font:inherit;color:var(--muted)}
+.grid-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+/* Links attached to a record */
+.linkchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;border:0;background:transparent;color:var(--accent);padding:0 4px 0 0;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.linkchip:hover{text-decoration:underline}
+.sheet td .linkchip{padding:0 6px 0 0;font-size:12px}
+.linklist{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:4px}
+.linklist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:6px}
+.linklist .linktarget{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linkbtn{border:0;background:transparent;color:var(--muted);padding:2px 5px;font-size:12px}
+.linkbtn:hover{color:var(--ink)}
+/* 新しい行：片方だけ入れたら、残りの欄を強調して次に入れる場所を示す */
+.sheet tr.new-row .draft-hint{font-size:12px}
+.sheet tr.new-row td.need{outline:1.5px dashed var(--accent);outline-offset:-3px}
+.sheet tr.new-row .draft-need{color:var(--accent);font-size:12px;font-weight:600}
+.sheet tr.new-row .grid-input::placeholder{color:var(--muted)}
+.sheet .fn-parent{color:var(--muted);font-size:11.5px}

@@ -1,0 +1,1449 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工程進捗</title>
+<link rel="stylesheet" href="grid.css">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f4f5f7;--panel:#fff;--ink:#1c2230;--muted:#687083;--line:#e1e4ea;--accent:#2f5bd3;--accent-ink:#fff;
+  --done:#1d8049;--done-bg:#e2f3e9;
+  --wip:#2f5bd3;--wip-bg:#e8eefc;
+  --stale:#a86200;--stale-bg:#fff0d4;
+  --over:#c42b2b;--over-bg:#fde5e5;
+  --gap:#8a1fae;--gap-bg:#f3e2fa;
+  --todo:#687083;--todo-bg:#fff;
+  --na:#9aa1b0;--na-bg:#eceef2;
+  --shadow:0 1px 2px rgba(20,30,50,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#14171d;--panel:#1c2028;--ink:#e6e9ef;--muted:#99a1b2;--line:#2d333e;--accent:#6d8ff0;--accent-ink:#0c1020;
+    --done:#4cc184;--done-bg:#173226;
+    --wip:#7c9cf5;--wip-bg:#1c2847;
+    --stale:#f0ad45;--stale-bg:#3a2c12;
+    --over:#f07171;--over-bg:#3d1a1c;
+    --gap:#d17cf0;--gap-bg:#33193f;
+    --todo:#99a1b2;--todo-bg:#1c2028;
+    --na:#6c7383;--na-bg:#23272f;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Yu Gothic UI","Meiryo","Hiragino Sans",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 11px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.danger{color:var(--over)}
+input,select,textarea{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 8px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.muted{color:var(--muted)}
+.wrap{max-width:1500px;margin:0 auto;padding:0 20px}
+
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0 12px}
+header.top h1{font-size:19px;margin:0}
+#asof{font-size:12px;color:var(--muted)}
+#pulse{font-size:12px;border-radius:12px;padding:2px 10px;gap:6px;font-variant-numeric:tabular-nums}
+#pulse b{font-weight:700}
+#pulse.alert b.attn{color:var(--over)}
+.kpis{margin-bottom:14px}
+header .actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#sync{font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+#sync::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--na)}
+#sync.ok::before{background:var(--done)}
+#sync.busy::before{background:var(--wip)}
+#sync.need::before,#sync.err::before{background:var(--over)}
+#sync.err{color:var(--over)}
+#sync button{padding:1px 9px;font-size:12px;border-radius:10px}
+#sync:not(:has(button)){padding-right:10px}
+body.gated .toolbar,body.gated header .actions,body.gated .settings-btn,body.gated #sync,body.gated #pulse{display:none}
+.gate{max-width:640px;margin:40px auto;padding:28px 32px}
+.panel.gate>h2{font-size:18px;margin:0 0 12px;padding:0;border:0}
+.gate p{margin:0 0 14px;line-height:1.7}
+.gate .btns{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.gate button.primary{font-size:15px;padding:8px 18px}
+.gate ol{margin:0 0 14px;padding-left:20px;line-height:1.8}
+.toast.has-action{pointer-events:auto;display:flex;align-items:center;gap:10px}
+.toast.has-action button{background:transparent;color:inherit;border-color:currentColor;padding:2px 10px;font-size:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13px;z-index:40;box-shadow:0 4px 16px rgba(0,0,0,.2);max-width:min(560px,92vw);pointer-events:none}
+
+.kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+@media (max-width:1400px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:var(--shadow)}
+.kpi .k{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.kpi .v small{font-size:13px;font-weight:400;color:var(--muted);margin-left:3px}
+.kpi .s{font-size:12px;color:var(--muted)}
+.kpi.alert .v{color:var(--over)}
+.kpi.click{cursor:pointer}
+.kpi.click:hover{border-color:var(--over)}
+.bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent)}
+
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 10px}
+.tabs{display:flex;gap:2px;background:var(--line);padding:3px;border-radius:8px}
+.tabs button{border:0;background:transparent;padding:5px 14px;border-radius:6px}
+.tabs button.on{background:var(--panel);font-weight:700;box-shadow:var(--shadow)}
+.tabs .cnt{background:var(--over);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;margin-left:2px}
+.filters{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filters label{display:flex;align-items:center;gap:4px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);margin-bottom:14px}
+.panel>h2{font-size:14px;margin:0;padding:10px 14px;border-bottom:1px solid var(--line)}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+thead th{font-size:12px;color:var(--muted);font-weight:600;background:var(--panel);position:sticky;top:0;z-index:1;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* phase summary */
+.ph td .mini{display:flex;align-items:center;gap:8px;min-width:120px}
+.ph td .mini .bar{flex:1;margin:0}
+.ph td .mini span{font-variant-numeric:tabular-nums;font-size:12px;min-width:58px;text-align:right}
+
+/* matrix */
+.matrix th.fname{font-weight:500;min-width:170px}
+.matrix{width:auto}
+.todo-lead{margin:0;padding:8px 14px 0;font-size:12px}
+.matrix td{padding:4px}
+.matrix th:nth-child(n+3){width:150px}
+.matrix .pband{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.matrix th .round{margin-left:6px;font-size:10.5px;font-weight:600;padding:0 6px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}
+.matrix tr.itemrow th{background:var(--bg);padding:8px 10px}
+.itemhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.itemhead .iname{font-weight:700;font-size:14px}
+.tags{display:inline-flex;gap:4px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:11.5px;line-height:1.5;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;white-space:nowrap}
+.tag:hover,.tag.on{border-color:var(--accent);color:var(--accent)}
+.grouphead{display:flex;align-items:baseline;gap:8px;margin:18px 2px 8px;font-size:15px}
+.grouphead .muted{font-size:12px;font-weight:400}
+dialog .taghint{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.itemhead .spacer{flex:1}
+.panel>.itemhead{padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);border-radius:10px 10px 0 0}
+.matrix th:first-child{width:210px}
+.matrix th:nth-child(2){width:80px}
+.phrow input[type=text]{min-width:0}
+.itemhead button,.rowbtns button{padding:2px 8px;font-size:12px}
+.rowbtns{opacity:0;margin-left:6px}
+tr:hover .rowbtns{opacity:1}
+.rowbtns button{border:0;background:transparent;color:var(--muted)}
+.cell{width:100%;min-width:118px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:6px 8px;border-radius:7px;border:1px solid transparent;text-align:left}
+.cell .pips{display:flex;gap:3px}
+.cell .pips i{font-style:normal;width:20px;height:20px;border-radius:4px;display:grid;place-items:center;font-size:11px;border:1px solid currentColor;opacity:.45}
+.cell .pips i.on{background:currentColor;opacity:1}
+.cell .pips i.on b{color:var(--panel)}
+.cell .pips i b{font-weight:600}
+.cell .clabel{font-size:11.5px;font-weight:600;line-height:1.2}
+.cell.dim{opacity:.3}
+.st-done{color:var(--done);background:var(--done-bg)}
+.st-wip{color:var(--wip);background:var(--wip-bg)}
+.st-stale{color:var(--stale);background:var(--stale-bg)}
+.st-overdue{color:var(--over);background:var(--over-bg)}
+.st-gap{color:var(--gap);background:var(--gap-bg)}
+.st-todo{color:var(--todo);background:var(--todo-bg);border-color:var(--line)}
+.st-na{color:var(--na);background:repeating-linear-gradient(135deg,var(--na-bg) 0 6px,transparent 6px 12px)}
+.cell.st-stale,.cell.st-overdue,.cell.st-gap{border-color:currentColor}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid currentColor}
+
+.badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.clickrow{cursor:pointer}
+.clickrow:hover td{background:var(--bg)}
+.cell.sel{outline:2px solid var(--accent);outline-offset:1px}
+tr.sel td{background:var(--wip-bg)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+a{color:var(--accent)}
+
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,100vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-6px 0 24px rgba(0,0,0,.12);z-index:20;overflow:auto;padding:16px 18px}
+.dhead{display:flex;gap:8px;align-items:flex-start}
+.dhead h2{margin:2px 0 6px;font-size:18px}
+.dhead button{margin-left:auto;border:0;font-size:20px;padding:0 6px}
+.drawer .sec{margin-top:16px}
+.drawer .sec>.lbl{font-size:12px;color:var(--muted);margin-bottom:4px;display:block}
+.step{display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
+.step .hint{display:block;font-size:11.5px;color:var(--muted);margin-left:22px}
+.steps.disabled{opacity:.4;pointer-events:none}
+.drawer input[type=text],.drawer textarea,.drawer input[type=date]{width:100%}
+.drawer textarea{min-height:80px;resize:vertical}
+.links{font-size:12px;margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}
+
+/* settings */
+.settings{padding:14px;display:grid;gap:18px;max-width:640px}
+.settings h3{font-size:13px;margin:0 0 6px}
+.phrow{display:flex;gap:6px;margin-bottom:5px}
+.phrow input{flex:1}
+.note{font-size:12px;color:var(--muted)}
+
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:18px;width:min(420px,92vw)}
+dialog::backdrop{background:rgba(10,15,25,.35)}
+dialog h3{margin:0 0 12px;font-size:16px}
+dialog label{display:block;margin-bottom:10px;font-size:12px;color:var(--muted)}
+dialog input,dialog textarea{width:100%;margin-top:3px;color:var(--ink)}
+dialog textarea{min-height:72px;resize:vertical;font:inherit}
+.matrix th.fname .fnote{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:pre-wrap;max-width:260px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+dialog .dbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+
+@media (max-width:700px){.wrap{padding:0 12px}.filters{margin-left:0}}
+/* 広い画面では、編集パネルが内容に重ならないよう内容を左に寄せる */
+@media (min-width:1100px){body.drawer-open .wrap{padding-right:420px}}
+</style>
+<link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>工程進捗</h1>
+
+    <span id="sync" role="status" tabindex="0" aria-live="polite"></span>
+
+    <div class="actions">
+      <button class="primary" data-act="addItem">＋ 開発アイテム</button>
+      <details class="popmenu" id="manageMenu"><summary>その他</summary><div class="menu-panel">
+      <button data-act="addFunction">機能を追加</button>
+      <hr>
+      <button data-act="exportJson" title="データをJSONファイルに保存">JSON保存</button>
+      <button data-act="importJson">JSON読込</button><input type="file" id="fileImport" accept=".json,application/json" hidden>
+      <button data-act="exportCsv" title="一覧をExcelで開けるCSVに出力">CSV出力</button>
+      <button data-act="openHistory" title="ほかのプログラムからの依頼で、いつ・何が・何をもとに変わったかを見る">依頼の反映履歴</button>
+      <button data-act="exportSnapshot" title="いま表示している画面を、ブラウザで開ける1つのHTMLファイルに保存する（アプリを使わない人に見せる・印刷してPDFにする用）">表示中の画面をHTMLで保存</button>
+      </div></details>
+    </div>
+    <button class="settings-btn" data-act="openSettings" title="設定（Ctrl+,）"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
+  </header>
+
+
+  <div class="toolbar">
+    <nav class="tabs" id="tabs" aria-label="表示の切り替え"></nav>
+    <div class="filters">
+      <input id="fSearch" autocomplete="off" type="search" aria-label="名前・担当・チケット・備考を検索" placeholder="名前・チケットなどを検索">
+      <select id="fItem" aria-label="開発アイテムで絞り込み"></select>
+      <details class="popmenu" id="filterMore"><summary>絞り込み<span id="filterCount"></span></summary><div class="menu-panel filter-panel">
+      <label>工程<select id="fPhase"></select></label>
+      <label>担当<input id="fOwner" autocomplete="off" type="search" placeholder="担当者名"></label>
+      <div class="frow-tag" id="fTagWrap"><span>タグ</span><span id="fTagPick"></span></div>
+      <label id="fTodoWrap"><input type="checkbox" id="fTodo"> 要対応のみ</label>
+      <label id="fGroupWrap" title="マトリクスをタグごとにまとめて表示する"><input type="checkbox" id="fGroup"> タグでまとめる</label>
+      </div></details>
+      <button id="clearFilters" data-act="clearFilters" hidden>条件を解除</button>
+    </div>
+  </div>
+
+  <div id="filterChips" class="filter-chips" hidden></div>
+  <main id="view"></main>
+</div>
+<aside id="drawer" class="drawer" aria-label="工程の詳細" hidden></aside>
+<dialog id="dlg"></dialog>
+<dialog id="settingsDlg" class="settings-dlg" aria-labelledby="settingsTitle">
+  <div class="sd-head"><h2 id="settingsTitle">設定</h2><button type="button" class="sd-x" data-act="settingsCancel" title="閉じる（変更は保存しません）" aria-label="閉じる">✕</button></div>
+  <div class="sd-body" id="settingsBody"></div>
+  <div class="sd-foot"><span class="note" id="settingsState"></span><button type="button" data-act="settingsCancel">キャンセル</button><button type="button" class="primary" data-act="settingsSave">保存</button></div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="ask.js"></script>
+<script src="steps.js"></script>
+<script src="archive.js"></script>
+<script src="picker.js"></script>
+<script src="timeline.js"></script>
+<script src="snapshot.js"></script>
+<script src="history.js"></script>
+<script src="rounds.js"></script>
+<script src="grid.js"></script>
+<script src="links.js"></script>
+<script src="attachments.js"></script>
+<script src="undo.js"></script>
+<script src="quality.js"></script>
+<script src="settings.js"></script>
+<script src="reorder.js"></script>
+<script src="handoff.js"></script>
+<script src="insights.js"></script>
+<script src="workspace.js"></script>
+<script>
+'use strict';
+// ---- 定義 ----
+const STEPS = [
+  {k:'review',    l:'レビュー', s:'レ', hint:'レビューを実施した日'},
+  {k:'minutes',   l:'議事録',   s:'議', hint:'Redmineに議事録を登録した日'},
+  {k:'circulate', l:'回覧',     s:'回', hint:'議事録の回覧が終わった日'},
+  {k:'approve',   l:'検認',     s:'検', hint:'ドキュメントの検認が完了した日'},
+];
+const STATUS_INFO = {
+  gap:     {l:'抜け',       d:'前の手順が終わっていないのに後の手順が完了している'},
+  overdue: {l:'期限超過',   d:'レビュー予定日を過ぎてもレビューが未実施'},
+  stale:   {l:'滞留',       d:'次の手順が設定日数以上進んでいない'},
+  wip:     {l:'進行中',     d:''},
+  todo:    {l:'レビュー未実施', d:''},
+  done:    {l:'検認完了',   d:''},
+  na:      {l:'対象外',     d:''},
+};
+const ATTN = {gap:0, overdue:1, stale:2};
+const TABS_KEYS = ['overview','matrix','todo','list','timeline','analysis','archive','settings'];
+const KEY = 'phaseledger.v1';
+
+// ---- 日付 ----
+const pad = n => String(n).padStart(2,'0');
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => s ? new Date(s + 'T00:00:00') : null;
+const today = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+const daysBetween = (a,b) => Math.round((b - a) / 86400000);
+const short = s => s ? esc(String(s).slice(5).replace('-','/')) : '';
+const uid = () => Math.random().toString(36).slice(2,10);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+
+// ---- 保存 ----
+// 変更はファイルサーバーのデータファイルに書き込む。ブラウザの中には、開くまでの表示とつながらないあいだの変更のために控えを持つ。
+function save(){
+  state.savedAt = new Date().toISOString();
+  sync.rev++;
+  persistLocal();
+  scheduleSync(300);
+}
+function persistLocal(){
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(KEY + '.sync', JSON.stringify({baseText:sync.baseText, dirty:sync.rev !== sync.syncedRev, name:sync.name, path:sync.path}));
+  } catch(e) {}
+}
+function load(){
+  try { const s = localStorage.getItem(KEY); return s ? validate(parseData(s)) : null; } catch(e) { return null; }
+}
+// 共有フォルダのファイルは誰でも書き換えられるので、読み込むデータはすべて形を確かめる。
+// ID・日付・数値は画面の HTML にそのまま埋め込むため、決まった形以外は受け付けない。
+// id は入れ物の名前にも使うので、Object の仕組みの名前（__proto__ など）は id にしない
+const ID_RE = /^(?!(?:__proto__|constructor|prototype)$)[A-Za-z0-9_-]{1,64}$/;
+const TAG_MAX = 30;
+// 「設計中, 改修」のような入力をタグの並びにする（カンマ・読点区切り、前後の空白と重複を除く）
+const parseTags = text => [...new Set(String(text || '').split(/[,、，]/).map(t => t.trim().slice(0, TAG_MAX)).filter(Boolean))].slice(0, 10);
+const allTags = () => [...new Set(activeItems().flatMap(it => it.tags || []))].sort((a, b) => a.localeCompare(b, 'ja'));
+const tagMatch = it => !ui.tag || (it.tags || []).includes(ui.tag);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function safeUrl(u){
+  if (!u) return '';
+  try { return /^https?:$/.test(new URL(u).protocol) ? u : ''; } catch(e) { return ''; }
+}
+// "__proto__" などのキーは、代入するとオブジェクトの継承元を差し替えてしまうので、読み込みの段階で捨てる
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const parseData = text => JSON.parse(text, (k, v) => FORBIDDEN_KEYS.has(k) ? undefined : v);
+function hasForbiddenKey(v){
+  if (v === null || typeof v !== 'object') return false;
+  return Object.keys(v).some(k => FORBIDDEN_KEYS.has(k) || hasForbiddenKey(v[k]));
+}
+function validate(obj){
+  const bad = what => { throw new Error(`このツールのデータ形式ではありません（${what}）`); };
+  const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const str = (v, what) => { if (v != null && typeof v !== 'string') bad(what); };
+  const date = (v, what) => { if (v != null && v !== '' && !(typeof v === 'string' && DATE_RE.test(v))) bad(what + 'の日付'); };
+  const withId = (x, what) => { if (!plain(x) || typeof x.id !== 'string' || !ID_RE.test(x.id)) bad(what + 'のID'); str(x.name, what + 'の名前'); str(x.owner, what + 'の担当');
+    if (what === '工程' && FORBIDDEN_KEYS.has(x.name)) bad('工程の名前'); };
+  if (!plain(obj) || !Array.isArray(obj.items) || !plain(obj.settings) || !Array.isArray(obj.settings.phases)) bad('全体の構造');
+  if (hasForbiddenKey(obj)) bad('使えないキー');
+  const s = obj.settings;
+  if (!Number.isInteger(s.staleDays) || s.staleDays < 1 || s.staleDays > 365) bad('滞留日数');
+  str(s.redmineUrl, 'RedmineのURL');
+  if (s.redmineUrl && !safeUrl(s.redmineUrl)) bad('RedmineのURLは http か https のみ');
+  str(obj.savedAt, '保存日時');
+  s.phases.forEach(p => withId(p, '工程'));
+  for (const it of obj.items){
+    withId(it, '開発アイテム');
+    if (it.archived != null && !(typeof it.archived === 'string' && DATE_RE.test(it.archived))) bad('アーカイブした日');
+    if (it.tags != null && !(Array.isArray(it.tags) && it.tags.every(t => typeof t === 'string' && t.length <= TAG_MAX))) bad('タグ');
+    if (it.phases != null){ if (!Array.isArray(it.phases)) bad('工程の一覧'); it.phases.forEach(p => withId(p, '工程')); }
+    if (!Array.isArray(it.functions)) bad('機能の一覧');
+    for (const fn of it.functions){
+      withId(fn, '機能'); str(fn.note, '機能の備考'); str(fn.group, '親機能');
+      if (fn.group != null && fn.group.length > 100) bad('親機能');
+      if (!plain(fn.cells)) bad('工程の記録');
+      for (const [k, c] of Object.entries(fn.cells)){
+        if (!ID_RE.test(k) || !plain(c) || !plain(c.steps ?? {})) bad('工程の記録');
+        if (c.na != null && typeof c.na !== 'boolean') bad('対象外の指定');
+        if (c.skipped != null && (!plain(c.skipped) || Object.entries(c.skipped).some(([key,v])=>!STEPS.some(s=>s.k===key)||typeof v!=='boolean'))) bad('手順の省略');
+        if (c.skipReasons != null && (!plain(c.skipReasons) || Object.entries(c.skipReasons).some(([key,v])=>!STEPS.some(s=>s.k===key)||typeof v!=='string'))) bad('省略理由');
+        for (const v of Object.values(c.steps ?? {})) date(v, '手順');
+        date(c.due, 'レビュー予定日'); date(c.updated, '更新日');
+        if (c.lastChange != null && !(plain(c.lastChange) && ['screen', 'request'].includes(c.lastChange.via)
+          && ['by', 'source', 'request', 'at'].every(k => c.lastChange[k] == null || (typeof c.lastChange[k] === 'string' && c.lastChange[k].length <= 500)))) bad('最終更新');
+        str(c.ticket, 'チケット番号'); str(c.owner, '担当'); str(c.note, '備考');
+        if (c.links != null && !linksValid(c.links)) bad('リンク');
+        if (c.prior != null && (!plain(c.prior) || Object.entries(c.prior).some(([k, v]) => !STEPS.some(s => s.k === k) || !Array.isArray(v) || v.length > 50 || v.some(d => typeof d !== 'string' || !DATE_RE.test(d))))) bad('手順の回');
+        if (c.files != null && !filesValid(c.files)) bad('添付');
+      }
+    }
+  }
+  qValidate(obj, bad);
+  // 工程が全体で1つだった頃のデータ：全体の工程を各開発アイテムに写す（ID も同じにして記録をそのまま使う）
+  for (const it of obj.items){
+    if (!it.phases) it.phases = s.phases.map(p => ({id:p.id, name:p.name}));
+    if (!it.tags) it.tags = [];
+  }
+  return obj;
+}
+
+// ---- データファイル ----
+// 読み書きの方法は2つ。どちらも「ファイルの置き場所（ハンドル）」として同じ形で扱う。
+// - デスクトップアプリ（PhaseLedger.exe）として開いたとき：exe と同じフォルダのデータファイルを、アプリ本体が読み書きする。
+//   ファイル選択も許可の確認も要らない。
+// - index.html をブラウザで直接開いたとき（exe を使えない環境のための予備）：Edge / Chrome の File System Access API で、
+//   選んだファイルを直接読み書きする。開くたびにブラウザが読み書きの許可を求める。
+// 保存の直前に必ずファイルを読み直し、前回読んだ内容から他の人が変えていれば、項目ごとにまとめてから書き込む。
+const APP = !!window.__TAURI__?.core;
+const SYNC_SUPPORTED = APP || 'showOpenFilePicker' in window;
+const invoke = async (cmd, args) => {
+  try { return await window.__TAURI__.core.invoke(cmd, args); }
+  catch(e) { throw e instanceof Error ? e : new Error(String(e)); }
+};
+const appHandle = {
+  name: 'phaseledger-data.json',
+  async getFile(){
+    const text = await invoke('read_data');
+    if (text == null){ const e = new Error('not found'); e.name = 'NotFoundError'; throw e; }
+    return {text: async () => text};
+  },
+};
+const POLL_MS = 10000;
+const sync = {
+  mode:'init',         // init: 起動中 / off: 未接続 / need: 許可待ち / ok: 接続中 / err: エラー
+  handle:null, name:'', path:'',
+  baseText:null,       // 最後に読んだ・書いたファイルの内容（まとめるときの基準）
+  rev:0, syncedRev:0,  // 変更の通し番号と、ファイルに書き込み済みの番号
+  busy:null, again:false, timer:0, at:null, err:'',
+};
+(() => {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY + '.sync') || 'null');
+    if (m){ sync.baseText = m.baseText ?? null; sync.name = m.name || ''; sync.path = m.path || ''; if (m.dirty) sync.rev = 1; }
+  } catch(e) {}
+})();
+const isDirty = () => sync.rev !== sync.syncedRev;
+
+// ファイルの置き場所（ハンドル）を IndexedDB に覚えておき、次に開いたときに使う
+function idb(mode, fn){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('phaseledger', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      try {
+        const tx = r.result.transaction('kv', mode), q = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => { r.result.close(); res(q.result); };
+        tx.onerror = () => { r.result.close(); rej(tx.error); };
+      } catch(e) { r.result.close(); rej(e); }
+    };
+  });
+}
+const idbGet = k => idb('readonly', s => s.get(k));
+const idbSet = (k, v) => idb('readwrite', s => s.put(v, k));
+const idbDel = k => idb('readwrite', s => s.delete(k));
+
+async function readShared(){ return await (await sync.handle.getFile()).text(); }
+async function writeShared(text, expected){
+  if (APP) return await invoke('write_data', {text, expected});
+  const w = await sync.handle.createWritable();
+  try { await w.write(text); await w.close(); } catch(e) { try { await w.abort(); } catch(_) {} throw e; }
+  return true;
+}
+const toText = obj => JSON.stringify(obj, null, 2);
+
+function scheduleSync(ms){
+  if (sync.mode !== 'ok') { renderSync(); return; }
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(syncNow, ms);
+  renderSync();
+}
+function syncNow(){
+  if (sync.mode !== 'ok') return Promise.resolve();
+  if (sync.busy){ sync.again = true; return sync.busy; }
+  sync.busy = (async () => {
+    try { do { sync.again = false; await syncOnce(); } while (sync.again && sync.mode === 'ok'); }
+    finally { sync.busy = null; renderSync(); }
+    // ほかのプログラム向けの状況ファイルを、ファイルと同じ内容になったところで書き出す
+    handoffWriteStatus();
+  })();
+  renderSync();
+  return sync.busy;
+}
+
+async function syncOnce(){
+  // ダイアログの入力中は、開いた時点のデータを書き換えないように待つ（閉じたら同期し直す）
+  if ($('#dlg').open || $('#settingsDlg').open || $('#askDlg')?.open) return;
+  let text;
+  try { text = await readShared(); }
+  catch(e) { return fail(e); }
+  let theirs;
+  try { theirs = validate(parseData(text)); }
+  catch(e) { return fail(new Error('データファイルの中身を読めません（' + e.message + '）')); }
+  const changed = text !== sync.baseText;
+
+  if (!isDirty()){
+    if (changed){
+      const first = sync.baseText == null;
+      state = theirs; sync.baseText = text;
+      persistLocal(); renderSoon();
+      if (!first) toast('ほかの人の変更を反映しました');
+    }
+    sync.err = ''; sync.at = new Date();
+    return;
+  }
+
+  // こちらに未保存の変更がある：ファイル側の変更とまとめて書き込む
+  const rev0 = sync.rev, snap = clone(state);
+  let next = snap, conflicts = 0;
+  if (changed){
+    const c = {n:0};
+    const base = sync.baseText != null ? validate(parseData(sync.baseText)) : theirs;
+    next = merge3(strip(base), strip(snap), strip(theirs), c);
+    conflicts = c.n;
+  }
+  next.savedAt = new Date().toISOString();
+  const out = toText(next);
+  try {
+    if (!await writeShared(out, text)) {
+      // Keep the local edits and the original merge base until a write succeeds.
+      scheduleSync(100 + Math.random() * 300);
+      return;
+    }
+  }
+  catch(e) { return fail(e); }
+  sync.baseText = out; sync.syncedRev = rev0;
+  // 書き込みのあいだに入った変更は、まとめた結果の上に載せ直す
+  state = merge3(snap, state, next, {n:0});
+  persistLocal();
+  sync.err = ''; sync.at = new Date();
+  if (changed){
+    renderSoon();
+    toast(conflicts
+      ? `ほかの人の変更とまとめて保存しました。同じ項目を同時に変えていた ${conflicts} か所は、こちらの内容を残しました`
+      : 'ほかの人の変更とまとめて保存しました');
+  }
+}
+function fail(e){
+  console.error(e);
+  if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')){ sync.mode = 'need'; sync.err = ''; }
+  else if (e && e.name === 'NotFoundError'){ sync.mode = 'err'; sync.err = 'データファイルが見つかりません（移動・削除された可能性があります）'; }
+  else { sync.mode = 'err'; sync.err = (e && e.message) || String(e); }
+  render();
+}
+
+// ---- 3方向のまとめ ----
+// base: 前回読んだ内容 / mine: こちらの今の内容 / theirs: ファイルの今の内容
+// 片方だけが変えた所はその変更を採り、両方が同じ所を別の値に変えたときはこちらを採って数える。
+// id を持つ要素の配列（開発アイテム・機能・工程）は id ごとにまとめる。
+const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isIdList = a => Array.isArray(a) && a.every(x => isObj(x) && typeof x.id === 'string');
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function eq(a, b){
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every(k => has(b, k) && eq(a[k], b[k]));
+}
+function strip(s){ const o = clone(s); delete o.savedAt; return o; }
+
+function merge3(b, m, t, conf){
+  if (eq(m, t) || eq(m, b)) return clone(t);
+  if (eq(t, b)) return clone(m);
+  if (isObj(m) && isObj(t)){
+    const bb = isObj(b) ? b : {}, out = {};
+    for (const k of new Set([...Object.keys(t), ...Object.keys(m)])){
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      const r = pick(has(bb, k), bb[k], has(m, k), m[k], has(t, k), t[k], conf);
+      if (r.keep) out[k] = r.v;
+    }
+    return out;
+  }
+  if (isIdList(m) && isIdList(t)){
+    const ba = isIdList(b) ? b : [];
+    const B = new Map(ba.map(x => [x.id, x])), M = new Map(m.map(x => [x.id, x])), T = new Map(t.map(x => [x.id, x]));
+    const kept = new Map();
+    for (const id of new Set([...T.keys(), ...M.keys()])){
+      const r = pick(B.has(id), B.get(id), M.has(id), M.get(id), T.has(id), T.get(id), conf);
+      if (r.keep) kept.set(id, r.v);
+    }
+    // 並び順：こちらが並べ替えていればこちらの順、そうでなければファイルの順
+    const order = a => a.map(x => x.id);
+    const mineMoved = !eq(order(ba).filter(id => M.has(id)), order(m).filter(id => B.has(id)));
+    const out = [];
+    for (const x of (mineMoved ? [...m, ...t] : [...t, ...m]))
+      if (kept.has(x.id)){ out.push(kept.get(x.id)); kept.delete(x.id); }
+    return out;
+  }
+  conf.n++;
+  return clone(m);
+}
+// 片方にしかない要素：もう片方が消したのか、こちらが足したのかを base で見分ける
+function pick(inB, bv, inM, mv, inT, tv, conf){
+  if (inM && inT) return {keep:true, v:merge3(inB ? bv : undefined, mv, tv, conf)};
+  const [present, pv] = inM ? [true, mv] : [inT, tv];
+  if (!present) return {keep:false};
+  if (!inB) return {keep:true, v:clone(pv)};               // 新しく足された
+  if (eq(bv, pv)) return {keep:false};                     // 片方が消し、もう片方は触っていない
+  conf.n++; return {keep:true, v:clone(pv)};               // 片方が消し、もう片方は変えていた：消さずに残す
+}
+
+// ---- 接続の操作 ----
+async function restoreHandle(){
+  if (APP) return restoreApp();
+  if (!SYNC_SUPPORTED){ sync.mode = 'off'; return render(); }
+  let h = null;
+  try { h = await idbGet('handle'); } catch(e) {}
+  if (!h){ sync.mode = 'off'; return render(); }
+  sync.handle = h; sync.name = h.name;
+  const p = await h.queryPermission({mode:'readwrite'}).catch(() => 'prompt');
+  if (p === 'granted'){ sync.mode = 'ok'; render(); await syncNow(); startPolling(); }
+  else { sync.mode = 'need'; render(); }
+}
+async function restoreApp(){
+  let info;
+  try { info = await invoke('data_info'); }
+  catch(e) { sync.handle = appHandle; return fail(e); }
+  appHandle.name = info.name;
+  sync.handle = appHandle; sync.name = info.name;
+  HANDOFF.statusPath = info.status_path; HANDOFF.inboxPath = info.inbox_path; HANDOFF.guidePath = info.guide_path;
+  // 控えが別のデータファイルのものなら使わない
+  if (sync.path !== info.path){ sync.path = info.path; sync.baseText = null; sync.rev = sync.syncedRev = 0; }
+  if (!info.exists){ sync.mode = 'off'; return render(); }
+  sync.mode = 'ok'; render(); await syncNow(); startPolling();
+}
+async function grantAccess(){
+  if (!sync.handle) return;
+  try {
+    const p = await sync.handle.requestPermission({mode:'readwrite'});
+    if (p !== 'granted'){ toast('データファイルへのアクセスが許可されませんでした'); return; }
+    sync.mode = 'ok'; sync.err = ''; render();
+    await syncNow(); startPolling();
+  } catch(e) { fail(e); }
+}
+const PICK_OPTS = {types:[{description:'開発プロセスのデータ', accept:{'application/json':['.json']}}], id:'phaseledger'};
+async function openShared(){
+  if (APP) return;
+  let h;
+  try { [h] = await showOpenFilePicker({...PICK_OPTS, multiple:false}); } catch(e) { return; }   // 取り消し
+  try {
+    if (await h.requestPermission({mode:'readwrite'}) !== 'granted'){ toast('書き込みが許可されなかったため、開けませんでした'); return; }
+    const text = await (await h.getFile()).text();
+    const obj = validate(parseData(text));
+    await connect(h, obj, text);
+    toast(`「${h.name}」につなぎました`);
+  } catch(e) { notify('開けませんでした: ' + e.message); }
+}
+// from: empty（空）/ sample（サンプル入り）/ local（このブラウザに残っているデータ）
+async function createShared(from){
+  let h = appHandle;
+  if (!APP) try { h = await showSaveFilePicker({...PICK_OPTS, suggestedName:'phaseledger-data.json'}); } catch(e) { return; }
+  try {
+    const obj = from === 'sample' ? sample() : from === 'local' ? clone(state) : emptyData();
+    obj.savedAt = new Date().toISOString();
+    const text = toText(obj);
+    if (APP) {
+      if (!await invoke('write_data', {text, expected:null})) throw new Error('既にデータファイルがあります。アプリを開き直して既存データを読み込んでください');
+    } else {
+      const w = await h.createWritable(); await w.write(text); await w.close();
+    }
+    await connect(h, obj, text);
+    toast(`「${h.name}」を作りました。メンバーにはこのファイルを開いてもらいます`);
+  } catch(e) { notify('作れませんでした: ' + e.message); }
+}
+async function connect(h, obj, text){
+  sync.handle = h; sync.name = h.name; sync.mode = 'ok'; sync.err = '';
+  sync.baseText = text; sync.syncedRev = sync.rev; sync.at = new Date();
+  state = obj; ui.open = null; ui.item = '';
+  persistLocal(); render(); startPolling();
+  if (!APP) try { await idbSet('handle', h); } catch(e) { console.warn('ファイルの場所を覚えられませんでした', e); }
+}
+async function disconnect(){
+  if (isDirty() && !(await askConfirm('データファイルにまだ書き込んでいない変更があります。接続を外すと、その変更はこのブラウザの中にだけ残ります。よろしいですか？', {ok:'接続を外す'}))) return;
+  clearTimeout(sync.timer);
+  sync.mode = 'off'; sync.handle = null; sync.name = ''; sync.baseText = null; sync.err = '';
+  try { await idbDel('handle'); } catch(e) {}
+  persistLocal(); render();
+}
+let pollTimer = 0;
+function startPolling(){
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, POLL_MS);
+  handoffStart();
+  attachStart();
+}
+window.addEventListener('focus', () => syncNow());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+window.addEventListener('beforeunload', e => { if (grid.editor || (sync.mode !== 'off' && isDirty())){ e.preventDefault(); e.returnValue = ''; } });
+
+// ---- 表示（接続状態・通知） ----
+function renderSync(){
+  const el = $('#sync'); if (!el) return;
+  const nm = esc(sync.name);
+  let cls = '', html;
+  if (!SYNC_SUPPORTED) html = `このブラウザ内に保存（共有するには Edge か Chrome で開いてください）`;
+  else if (sync.mode === 'off') html = `このブラウザ内に保存（共有なし） <button data-act="openShared">データファイルを開く</button>`;
+  else if (sync.mode === 'need'){ cls = 'need'; html = `データファイル「${nm}」へのアクセス許可が必要です <button class="primary" data-act="grantAccess">接続する</button>`; }
+  else if (sync.mode === 'err'){ cls = 'err'; html = `データファイルに保存できません：${esc(sync.err)} <button data-act="retrySync">再試行</button>`; }
+  else {
+    const busy = isDirty();
+    cls = busy ? 'busy' : 'ok';
+    const t = sync.at ? `${pad(sync.at.getHours())}:${pad(sync.at.getMinutes())}:${pad(sync.at.getSeconds())}` : '';
+    // 設定の窓を開いているあいだは書き込まない（保存かキャンセルで決まる）
+    html = $('#settingsDlg')?.open ? '設定を編集中' : busy ? '保存中…' : '保存済み';
+  }
+  el.className = cls; if (el.innerHTML !== html) el.innerHTML = html;
+  el.title = sync.mode === 'ok' ? `${sync.path || sync.name}\n最終同期：${sync.at?.toLocaleTimeString('ja-JP') || '—'}\n${POLL_MS/1000}秒ごとに他の人の変更を反映` : sync.err || '';
+}
+let toastTimer = 0;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.hidden = false; t.classList.remove('has-action');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+// 入力中の欄を描き直すと打ちかけの文字が消えるので、入力が終わるまで描画を待つ
+let renderPending = false;
+function isEditing(){
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['checkbox','radio','button','file'].includes(a.type)));
+}
+function renderSoon(){ if (isEditing()) renderPending = true; else render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (renderPending && !isEditing()){ renderPending = false; render(); } }, 0));
+
+// ---- 初期データ ----
+const DEFAULT_PHASES = ['外部設計','内部設計','コーディング','単体テスト','結合テスト'];
+function emptyData(){
+  return {version:1, settings:{phases:DEFAULT_PHASES.map(name => ({id:uid(), name})), staleDays:7, redmineUrl:''}, items:[]};
+}
+
+function sample(){
+  const d = n => fmt(new Date(today().getTime() - n*86400000));
+  const P = DEFAULT_PHASES.map(name => ({id:uid(), name}));
+  const c = (r,m,ci,a,extra={}) => ({na:false, steps:{review:r?d(r):'',minutes:m?d(m):'',circulate:ci?d(ci):'',approve:a?d(a):''}, due:'', ticket:'', owner:'', note:'', updated:d(Math.min(...[r,m,ci,a].filter(Boolean))), ...extra});
+  const fn = (name, owner, cells) => ({id:uid(), name, owner, cells:Object.fromEntries(cells.map((x,i)=>[P[i].id, x]).filter(([,x])=>x))});
+  const todo = (due) => ({na:false, steps:{}, due:due==null?'':d(due), ticket:'', owner:'', note:'', updated:''});
+  return {
+    version:1,
+    settings:{phases:P, staleDays:7, redmineUrl:''},
+    items:[
+      {id:uid(), name:'ITEM-101 受注管理の刷新', owner:'佐藤', tags:['改修','製造中'], phases:clone(P), functions:[
+        fn('受注登録','佐藤',[
+          c(40,38,35,33,{ticket:'4501'}),
+          c(20,19,15,0,{ticket:'4588', note:'検認者の都合待ち'}),
+          c(3,0,0,0,{ticket:'4640'}),
+          todo(-10), todo(-25)]),
+        fn('受注検索','田中',[
+          c(30,29,27,26,{ticket:'4512'}),
+          c(12,0,8,0,{ticket:'4601', note:'議事録の登録漏れ？'}),
+          todo(2), todo(-12), todo(-25)]),
+        fn('帳票出力','高橋',[
+          c(5,4,0,0,{ticket:'4633'}),
+          todo(-5), todo(-15), todo(-20),
+          {na:true, steps:{}, due:'', ticket:'', owner:'', note:'結合テストは受注登録側でまとめて実施', updated:d(10)}]),
+      ]},
+      {id:uid(), name:'ITEM-102 在庫連携API', owner:'鈴木', tags:['新規','製造中'], phases:clone(P), functions:[
+        fn('在庫照会API','鈴木',[
+          c(45,44,41,40,{ticket:'4480'}),
+          c(28,27,25,22,{ticket:'4550'}),
+          c(9,9,6,2,{ticket:'4610'}),
+          c(1,0,0,0,{ticket:'4652', owner:'伊藤'}),
+          todo(-14)]),
+        fn('在庫引当API','伊藤',[
+          c(25,24,0,0,{ticket:'4570', note:'回覧先の確認中'}),
+          todo(5), todo(-8), todo(-18), todo(-28)]),
+        fn('差分同期バッチ','渡辺',[
+          c(7,6,6,4,{ticket:'4620'}),
+          c(2,1,1,0,{ticket:'4648'}),
+          todo(-9), todo(-16), todo(-26)]),
+      ]},
+      (() => {
+        // 設計書のDRを2回やり、コーディングはせずテストだけ通る開発アイテム
+        const Q = ['外部設計DR（1回目）','外部設計DR（2回目）','結合テスト'].map(name => ({id:uid(), name}));
+        const f = (name, owner, cells) => ({id:uid(), name, owner, cells:Object.fromEntries(cells.map((x,i)=>[Q[i].id, x]))});
+        return {id:uid(), name:'ITEM-103 帳票レイアウト変更', owner:'山本', tags:['改修','設計中'], phases:Q, functions:[
+          f('請求書レイアウト','山本',[c(21,20,18,16,{ticket:'4590'}), c(6,5,0,0,{ticket:'4641'}), todo(12)]),
+          f('納品書レイアウト','中村',[c(19,18,17,15,{ticket:'4592'}), todo(-3), todo(14)]),
+        ]};
+      })(),
+    ],
+  };
+}
+
+let state = load() || sample();
+const ui = {tab:'list', item:'', tag:'', archiveTag:'', group:false, owner:'', phase:'', query:'', completion:null, todoOnly:false, open:null};
+// 前回開いていたタブと「タグでまとめる」は、この PC の利用者ごとに覚えておく（データファイルには入れない）
+const UI_KEY = KEY + '.ui';
+try {
+  const u = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+  if (TABS_KEYS.includes(u.tab)) ui.tab = u.tab;
+  if (ui.tab === 'overview') ui.tab = 'analysis';
+  if (ui.tab === 'settings') ui.tab = 'list';
+  ui.group = !!u.group;
+} catch(e) {}
+function rememberUi(){ try { localStorage.setItem(UI_KEY, JSON.stringify({tab:ui.tab, group:ui.group})); } catch(e) {} }
+
+// ---- モデル ----
+const emptyCell = () => ({na:false, steps:{}, due:'', ticket:'', owner:'', note:'', updated:''});
+// 表示用。まだ記録のない工程は空のセルを返すだけで、データには足さない
+// （足すと、同時編集をまとめるときに空の値が相手の入力を上書きしてしまう）
+function getCell(fn, phId){ return fn.cells[phId] || emptyCell(); }
+function cellForEdit(fn, phId){ return fn.cells[phId] || (fn.cells[phId] = emptyCell()); }
+function status(c){
+  if (c.na) return {code:'na', label:'対象外'};
+  const required = requiredSteps(c);
+  if (!required.length) return {code:'na', label:'全手順省略'};
+  const done = required.map(s => !!c.steps[s.k]);
+  const n = done.filter(Boolean).length;
+  const first = done.indexOf(false);
+  if (first >= 0 && done.slice(first+1).some(Boolean))
+    return {code:'gap', label:`${required[first].l}抜け`};
+  if (n === required.length) return {code:'done', label:stepSkipped(c,'approve')?'必要手順完了（検認省略）':'検認完了'};
+  const t = today();
+  if (n === 0){
+    if (!stepSkipped(c,'review') && c.due && parse(c.due) < t) {
+      const age = daysBetween(parse(c.due), t);
+      return {code:'overdue', label:`レビュー期限超過（${age}日）`, age};
+    }
+    return {code:'todo', label:`${required[0].l}未実施`, due:stepSkipped(c,'review')?'':c.due};
+  }
+  const age = daysBetween(parse(c.steps[required[n-1].k]), t);
+  const next = required[n];
+  if (age > state.settings.staleDays) return {code:'stale', label:`${next.l}待ち（${age}日）`, age};
+  return {code:'wip', label:`${next.l}待ち`, age};
+}
+function ownerOf(it, fn, c){ return c.owner || fn.owner || it.owner || ''; }
+
+// 普段の画面の行。アーカイブした開発アイテムは、分析（withArchived）のときだけ含める
+function rows({withArchived = false} = {}){
+  const out = [];
+  for (const it of state.items){
+    if (itemArchived(it) && !withArchived) continue;
+    if (ui.item && it.id !== ui.item) continue;
+    if (!tagMatch(it)) continue;
+    for (const fn of fnsInOrder(it)){
+      for (const ph of it.phases){
+        const c = getCell(fn, ph.id);
+        const owner = ownerOf(it, fn, c);
+        if (!workspaceMatches(it, fn, ph, c)) continue;
+        if (ui.owner && !owner.includes(ui.owner)) continue;
+        const st = status(c);
+        if (ui.todoOnly && ['list','matrix','timeline'].includes(ui.tab) && !(st.code in ATTN)) continue;
+        if (ui.tab === 'list' && ui.completion && !insightMatches({it,fn,ph,c,st},ui.completion)) continue;
+        out.push({it, fn, ph, c, owner, st});
+      }
+    }
+  }
+  return out;
+}
+function find(itemId, fnId){
+  const it = state.items.find(x => x.id === itemId);
+  const fn = it && fnId ? it.functions.find(x => x.id === fnId) : null;
+  return {it, fn};
+}
+
+// ---- 描画 ----
+function render(){
+  const gridMark = gridCapture();
+  renderPending = false;
+  renderSync();
+  const gated = !SYNC_SUPPORTED || ['init', 'off', 'need'].includes(sync.mode);
+  document.body.classList.toggle('gated', gated);
+  if (gated){ ui.open = null; renderDrawer(); $('#view').innerHTML = viewGate(); return; }
+  renderTabs(); renderFilters(); renderView(); renderDrawer(); renderSettings();
+  gridRestore(gridMark);
+  workspaceAfterRender();
+}
+const pct = (x, n) => n ? Math.round(x / n * 100) : 0;
+
+const TABS = [['list','一覧'],['todo','要対応'],['matrix','工程マップ'],['timeline','日程'],['analysis','分析'],['archive','アーカイブ']];
+function renderTabs(){
+  const save = ui.todoOnly, completion = ui.completion; ui.todoOnly = false; ui.completion = null;
+  const n = rows().filter(r => r.st.code in ATTN).length; ui.todoOnly = save; ui.completion = completion;
+  // アーカイブのタブは、アーカイブしたものがあるときだけ出す
+  const na = archivedItems().length;
+  if (ui.tab === 'archive' && !na) ui.tab = 'matrix';
+  $('#tabs').innerHTML = TABS.filter(([k]) => k !== 'archive' || na).map(([k,l]) =>
+    `<button data-act="tab" data-tab="${k}" ${ui.tab===k?'aria-current="page"':''} class="${ui.tab===k?'on':''}${k==='archive'?' tab-archive':''}">${l}${k==='todo'&&n?`<span class="cnt">${n}</span>`:''}${k==='archive'?`<span class="cnt muted-cnt">${na}</span>`:''}</button>`).join('');
+}
+function renderFilters(){
+  const tags = allTags();
+  if (!tags.includes(ui.tag)) ui.tag = '';
+  // タグは増えていくので、文字を打って絞り込める選び方にする
+  const tagChoices = [{value:'', label:'すべてのタグ'}, ...tags.map(t => ({value:t, label:`#${t}`,
+    count:activeItems().filter(it => (it.tags || []).includes(t)).length}))];
+  pickerDefine('tag', {choices:tagChoices, value:ui.tag, example:tags[0] || 'タグ', onPick: v => { ui.tag = v; render(); }});
+  // 選んでいる途中に描き直すと打ちかけの文字が消えるので、開いているあいだは触らない
+  if (!$('#fTagPick .picker-pop')) $('#fTagPick').innerHTML = pickerTrigger('tag', {choices:tagChoices, value:ui.tag, label:'タグで絞り込み'});
+  $('#fTagWrap').hidden = !tags.length;
+  $('#fGroup').checked = ui.group;
+  $('#fGroupWrap').hidden = !tags.length || ui.tab !== 'matrix';
+  const sel = $('#fItem');
+  sel.innerHTML = `<option value="">すべての開発アイテム</option>` +
+    activeItems().filter(tagMatch).map(it => `<option value="${esc(it.id)}">${esc(it.name)}</option>`).join('');
+  if (!activeItems().some(it => it.id === ui.item && tagMatch(it))) ui.item = '';
+  sel.value = ui.item;
+  $('#fTodo').checked = ui.todoOnly;
+  $('#fTodoWrap').hidden = !['matrix', 'list', 'timeline'].includes(ui.tab);
+  workspaceFilters();
+}
+
+function renderView(){
+  const v = $('#view');
+  if (!state.items.length){
+    v.innerHTML = `<div class="panel empty">開発アイテムがありません。<br><br><button class="primary" data-act="addItem">＋ 開発アイテムを追加</button></div>`;
+    return;
+  }
+  if (ui.tab === 'archive'){ v.innerHTML = viewArchive(); return; }
+  if (!activeItems().length && ui.tab !== 'analysis'){
+    v.innerHTML = `<div class="panel empty">進行中の開発アイテムはありません（${archivedItems().length}件をアーカイブしています）。<br><br><button class="primary" data-act="addItem">＋ 開発アイテムを追加</button> <button data-act="tab" data-tab="archive">アーカイブを見る</button></div>`;
+    return;
+  }
+  v.innerHTML = ['analysis','overview'].includes(ui.tab) ? viewInsights()
+              : ui.tab === 'matrix' ? viewMatrix()
+              : ui.tab === 'timeline' ? viewTimeline()
+              : ui.tab === 'todo' ? viewTodo()
+              : viewList();
+}
+
+// データファイルを開くまでの画面。データはファイルサーバーのファイルにだけ置く
+function viewGate(){
+  const box = (title, body) => `<section class="panel gate"><h2>${title}</h2>${body}</section>`;
+  if (!SYNC_SUPPORTED) return box('Edge か Chrome で開いてください',
+    `<p>このツールは、ファイルサーバーに置いたデータファイルを直接読み書きします。この機能は Microsoft Edge と Google Chrome でだけ使えます。</p>`);
+  if (sync.mode === 'init') return `<div class="panel empty">読み込み中…</div>`;
+  if (sync.mode === 'need') return box(`データファイル「${esc(sync.name)}」を開きます`,
+    `<p>ブラウザを開き直したので、このファイルの読み書きをもう一度許可してください。「開く」を押すと、ブラウザが確認を出します。</p>
+     <div class="btns"><button class="primary" data-act="grantAccess">開く</button><button data-act="openShared">別のファイルを選ぶ</button></div>
+     <p class="note">index.html を直接開いたときは、ブラウザの決まりで開くたびにこの確認が出ます。データファイルと同じフォルダに置いたアプリ（exe）から開くと、確認なしで開きます。</p>`);
+  const leftover = state.savedAt && state.items.length && sync.baseText == null;
+  if (APP) return box('データファイルを作ります',
+    `<p>このフォルダには、まだデータファイル（${esc(sync.name)}）がありません。作ると、このフォルダのアプリ（exe）を開いたメンバー全員が、同じデータを見て更新できます。</p>
+     <div class="btns"><button class="primary" data-act="createShared" data-from="empty">新しく作る</button>
+       <button data-act="createShared" data-from="sample">サンプル入りで作る</button>
+       ${leftover ? `<button data-act="createShared" data-from="local">このブラウザに残っているデータで作る（開発アイテム ${state.items.length}件）</button>` : ''}</div>
+     <p class="note">保存先：${esc(sync.path)}</p>`);
+  return box('データファイルを開いてください',
+    `<p>ブラウザ版は単独利用向けです。同時保存の保護と自動バックアップを使うにはアプリ（exe）を開いてください。同じファイルを他の人や exe 版と同時編集しないでください。</p>
+     <ol><li>すでにデータファイルがあるなら「データファイルを開く」で選びます。</li>
+       <li>初めて使うなら「新しく作る」で、自分用のデータファイルを作ります。</li></ol>
+     <div class="btns"><button class="primary" data-act="openShared">データファイルを開く</button>
+       <button data-act="createShared" data-from="empty">新しく作る</button>
+       <button data-act="createShared" data-from="sample">サンプル入りで作る</button></div>
+     ${leftover ? `<p class="note">このブラウザの中に、以前入力したデータ（開発アイテム ${state.items.length}件）が残っています。
+       <button data-act="createShared" data-from="local">このデータで新しく作る</button></p>` : ''}
+     <p class="note">一度開いたファイルはブラウザが覚えているので、次からは選び直す必要はありません。ただし、ブラウザの決まりで開くたびに読み書きの許可を求められます。データファイルと同じフォルダにアプリ（exe） を置いてそこから開くと、ファイル選択も許可も要りません。</p>`);
+}
+
+function viewPhaseSummary(){
+  const save = ui.todoOnly; ui.todoOnly = false;
+  const R = rows(); ui.todoOnly = save;
+  // 開発アイテムごとに工程が違うので、工程名でまとめる（並びはひな形の順、続けてそれ以外を出てきた順）
+  const names = [...new Set([...state.settings.phases.map(p => p.name), ...R.map(r => r.ph.name)])]
+    .filter(n => R.some(r => r.ph.name === n));
+  if (!names.length) return '';
+  const body = names.map(name => ({name})).map(ph => {
+    const tg = R.filter(r => r.ph.name === ph.name && r.st.code !== 'na');
+    const N = tg.length;
+    const cols = STEPS.map(s => {
+      const applicable = tg.filter(r=>!stepSkipped(r.c,s.k)), x = applicable.filter(r => r.c.steps[s.k]).length;
+      return `<td><div class="mini"><div class="bar"><i style="width:${pct(x,applicable.length)}%;${s.k==='approve'?'background:var(--done)':''}"></i></div><span>${x}/${applicable.length}</span></div></td>`;
+    }).join('');
+    const a = tg.filter(r => r.st.code in ATTN).length;
+    return `<tr><th>${esc(ph.name)}</th><td class="num">${N}</td>${cols}<td class="num" style="${a?'color:var(--over);font-weight:700':''}">${a}</td></tr>`;
+  }).join('');
+  return `<section class="panel"><h2>工程別の実施状況</h2><div class="tablewrap"><table class="ph">
+    <thead><tr><th>工程</th><th class="num">対象</th>${STEPS.map(s=>`<th>${s.l}</th>`).join('')}<th class="num">要対応</th></tr></thead>
+    <tbody>${body}</tbody></table></div></section>`;
+}
+
+const isOpen = (it, fn, ph) => !ui.open?.kind && ui.open?.item === it.id && ui.open?.fn === fn.id && ui.open?.ph === ph.id;
+function cellButton(it, fn, ph){
+  const c = getCell(fn, ph.id), st = status(c);
+  const owner = ownerOf(it, fn, c);
+  const dim = !workspaceMatches(it,fn,ph,c) || (ui.owner && !owner.includes(ui.owner)) || (ui.todoOnly && !(st.code in ATTN));
+  const pips = c.na ? '' : `<span class="pips">${STEPS.map(s =>
+    `<i class="${stepSkipped(c,s.k)?'skipped':c.steps[s.k]?'on':''}${ui.stamp===`${fn.id}:${ph.id}:${s.k}`?' press':''}" title="${s.l} ${esc(stepAllText(c,s.k)||'未')} ${esc(c.skipReasons?.[s.k]||'')}"><b>${stepSkipped(c,s.k)?'−':s.s}</b>${stepCount(c,s.k)>1?`<em class="rc">${stepCount(c,s.k)}</em>`:''}</i>`).join('')}${qMark(fn, ph, c)}${attachMark(c)}</span>`;
+  const sub = st.code === 'todo' && c.due ? `予定 ${short(c.due)}` : '';
+  const sel = isOpen(it, fn, ph);
+  return `<button class="cell st-${st.code}${dim?' dim':''}${sel?' sel':''}" data-act="open" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" data-ph="${esc(ph.id)}" title="${esc(STATUS_INFO[st.code].d)}">
+    ${pips}<span class="clabel">${esc(st.label)}${sub?` <span style="font-weight:400">${sub}</span>`:''}</span></button>`;
+}
+
+function fnVisible(it, fn){
+  return it.phases.some(ph => {
+    const c = getCell(fn, ph.id);
+    if (!workspaceMatches(it,fn,ph,c)) return false;
+    if (ui.owner && !ownerOf(it, fn, c).includes(ui.owner)) return false;
+    if (ui.todoOnly && !(status(c).code in ATTN)) return false;
+    return true;
+  });
+}
+
+// アーカイブの画面では、普段の画面とは別のタグの絞り込みを使う
+const tagChips = (it, archived = false) => (it.tags || []).length
+  ? `<span class="tags">${it.tags.map(t => `<span class="tag${(archived ? ui.archiveTag : ui.tag) === t ? ' on' : ''}" data-act="${archived ? 'archiveTag' : 'filterTag'}" data-tag="${esc(t)}" title="このタグで絞り込む">#${esc(t)}</span>`).join('')}</span>` : '';
+
+// 開発アイテム1つ分の表。絞り込みで表示する機能がなければ空文字を返す
+function itemSection(it, {archived = false} = {}){
+  const P = it.phases;
+  const filtering = !archived && (ui.owner || ui.todoOnly || ui.phase || ui.query);
+  const fns = it.functions.filter(fn => !filtering || fnVisible(it, fn));
+  if (filtering && !fns.length) return '';
+  const {total:t, done:a} = itemProgress(it);
+  const span = P.length + 2;
+  // 工程の列を1つおきにうっすら塗る。同じ工程の2回目以降は、1回目と同じ帯にまとめる
+  const ROUND = /（(\d+)回目）$/;
+  let band = false;
+  const pcls = P.map((p, i) => {
+    if (!i || P[i-1].name.replace(ROUND,'') !== p.name.replace(ROUND,'')) band = !band;
+    return band ? '' : ' class="pband"';
+  });
+  const phHead = p => { const m = ROUND.exec(p.name);
+    return m ? `${esc(p.name.replace(ROUND,''))}<span class="round">${m[1]}回目</span>` : esc(p.name); };
+  let body = '';
+  if (!P.length)
+    body = `<tr><td colspan="${span}" class="muted" style="padding:10px 14px">通る工程が決まっていません。「工程」で決めてください。</td></tr>`;
+  else if (!it.functions.length)
+    body = `<tr><td colspan="${span}" class="muted" style="padding:10px 14px">機能がありません。${archived ? '' : '「＋ 機能」で追加してください。'}</td></tr>`;
+  else for (const seg of fnSegments(it, fns)) {
+   if (seg.group){
+     // 親機能の見出し行。まとめた機能の進み具合も出す
+     let gt = 0, ga = 0;
+     for (const fn of seg.fns) for (const ph of P){ const st = status(getCell(fn, ph.id)); if (st.code !== 'na'){ gt++; if (st.code === 'done') ga++; } }
+     body += `<tr class="fgroup"><th colspan="${span}"><span class="fgroup-name">${esc(seg.group)}</span><span class="muted">${seg.fns.length}件・必要手順完了 ${ga}/${gt}</span></th></tr>`;
+   }
+   for (const fn of seg.fns){
+    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}<span class="rowbtns">
+      <button data-act="editFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="編集">✎</button>
+      <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span>${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</th>
+      <td class="muted">${esc(fn.owner)}</td>${P.map((ph, i) => `<td${pcls[i]}>${cellButton(it, fn, ph)}</td>`).join('')}</tr>`;
+   }
+  }
+  // タグでまとめて表示しているときは、同じアイテムが複数の場所に出るので、アイテムの並べ替えはしない
+  const movable = !archived && !(ui.group && allTags().length);
+  const buttons = archived
+    ? `<span class="muted">${esc(it.archived.replace(/-/g, '/'))} にアーカイブ</span>
+    <button class="primary" data-act="unarchiveItem" data-item="${esc(it.id)}" title="普段の画面（一覧・要対応・工程マップ）に戻す">戻す</button>
+    <button class="danger" data-act="delItem" data-item="${esc(it.id)}">削除</button>`
+    : `<button data-act="itemPhases" data-item="${esc(it.id)}" title="この開発アイテムが通る工程を決める">工程（${P.length}）</button>
+    <button data-act="addFn" data-item="${esc(it.id)}">＋ 機能</button>
+    <button data-act="editItem" data-item="${esc(it.id)}">編集</button>
+    ${archiveButton(it)}
+    <button class="danger" data-act="delItem" data-item="${esc(it.id)}">削除</button>`;
+  return `<section class="panel${archived ? ' archived' : ''}" ${movable ? reorderAttrs('items', it.id) : ''}><div class="itemhead">
+    ${movable ? reorderHandle('ドラッグで開発アイテムの順番を変える') : ''}<span class="iname">${esc(it.name)}</span>${tagChips(it, archived)}<span class="muted">${esc(it.owner)}</span>
+    <span class="muted">必要手順完了 ${a}/${t}（${pct(a,t)}%）</span><span class="spacer"></span>
+    ${buttons}</div>
+    <div class="tablewrap"><table class="matrix">
+    <thead><tr><th>機能</th><th>担当</th>${P.map((p, i)=>`<th${pcls[i]} title="${esc(p.name)}">${phHead(p)}</th>`).join('')}</tr></thead>
+    <tbody>${body}</tbody></table></div></section>`;
+}
+
+function viewMatrix(){
+  const items = activeItems().filter(it => (!ui.item || it.id === ui.item) && tagMatch(it));
+  let html = '';
+  if (ui.group && allTags().length){
+    // タグごとに見出しを立てる。タグを複数持つアイテムは、それぞれのグループに出る
+    const groups = (ui.tag ? [ui.tag] : allTags()).map(t => [`#${t}`, items.filter(it => it.tags.includes(t))]);
+    if (!ui.tag) groups.push(['タグなし', items.filter(it => !it.tags.length)]);
+    for (const [label, list] of groups){
+      const body = list.map(itemSection).join('');
+      if (body) html += `<h3 class="grouphead">${esc(label)}<span class="muted">${list.length}件</span></h3>` + body;
+    }
+  } else {
+    html = items.map(itemSection).join('');
+  }
+  if (!html) html = `<div class="panel empty">条件に合う機能はありません。</div>`;
+  const lg = ['done','wip','todo','stale','overdue','gap','na'].map(k =>
+    `<span class="st-${k}" style="background:none"><i class="st-${k}"></i>${k==='wip'?'進行中（次の手順待ち）':STATUS_INFO[k].l}</span>`).join('');
+  return html + `<div class="legend">${lg}<span>レ=レビュー 議=議事録 回=回覧 検=検認（塗りつぶし＝完了、−＝省略） 品質＝密度が基準値の外</span></div>`;
+}
+
+function ticketLinks(t){
+  const nums = String(t||'').split(/[,\s、]+/).map(x => x.replace(/^#/,'')).filter(Boolean);
+  const base = safeUrl(state.settings.redmineUrl);
+  return nums.map(n => base ? `<a href="${esc(base.replace(/\/?$/,'/') + encodeURIComponent(n))}" target="_blank" rel="noopener">#${esc(n)}</a>` : `#${esc(n)}`).join(' ');
+}
+
+function viewTodo(){
+  // 抜け・期限超過・滞留だけを、急ぐ順に並べる（未着手なだけの工程は出さない）
+  const R = rows().filter(r => r.st.code in ATTN).sort((a,b) => ATTN[a.st.code] - ATTN[b.st.code] || (b.st.age||0) - (a.st.age||0));
+  const what = `手順の抜け、レビュー予定日の超過、${esc(state.settings.staleDays)}日以上止まっている工程だけを、急ぐ順に出します。行を押すと右に詳細が開きます。`;
+  const Q = viewQualityOut();
+  if (!R.length) return `<div class="panel empty">要対応の工程はありません。<p class="muted">${what}</p></div>` + Q;
+  return `<section class="panel"><h2>要対応（${R.length}件）</h2><p class="todo-lead muted">${what}</p><div class="tablewrap"><table>
+    <thead><tr><th>種別</th><th>開発アイテム</th><th>機能</th><th>工程</th><th>状況</th><th>担当</th><th>Redmine</th><th>備考</th></tr></thead><tbody>
+    ${R.map(r => `<tr class="clickrow${isOpen(r.it, r.fn, r.ph)?' sel':''}" data-act="open" data-item="${esc(r.it.id)}" data-fn="${esc(r.fn.id)}" data-ph="${esc(r.ph.id)}">
+      <td><span class="badge st-${r.st.code}" title="${esc(STATUS_INFO[r.st.code].d)}">${STATUS_INFO[r.st.code].l}</span></td>
+      <td>${esc(r.it.name)}</td><td>${esc(r.fn.name)}</td><td>${esc(r.ph.name)}</td><td>${esc(r.st.label)}</td>
+      <td>${esc(r.owner)}</td><td>${ticketLinks(r.c.ticket)}</td><td class="muted">${esc(r.c.note)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="legend"><span>抜け：${STATUS_INFO.gap.d}</span><span>期限超過：${STATUS_INFO.overdue.d}</span><span>滞留：直前の手順から${esc(state.settings.staleDays)}日を超えて次に進んでいない</span></div></section>` + Q;
+}
+// 品質の密度が基準値を外れた行。手順の状態とは別に並べる
+function viewQualityOut(){
+  const R = rows().map(r => ({...r, q:qOut(quality(r.fn, r.ph, r.c))})).filter(r => r.q.length);
+  if (!R.length) return '';
+  return `<section class="panel"><h2>品質の基準外（${R.length}件）</h2><p class="todo-lead muted">密度が設定の基準値を外れた行です。少なすぎる（レビューや試験が足りない）ことも、多すぎる（品質が悪い）こともあります。</p><div class="tablewrap"><table>
+    <thead><tr><th>開発アイテム</th><th>機能</th><th>工程</th><th>基準外</th><th>担当</th></tr></thead><tbody>
+    ${R.map(r => `<tr class="clickrow${isOpen(r.it, r.fn, r.ph)?' sel':''}" data-act="open" data-item="${esc(r.it.id)}" data-fn="${esc(r.fn.id)}" data-ph="${esc(r.ph.id)}">
+      <td>${esc(r.it.name)}</td><td>${esc(r.fn.name)}</td><td>${esc(r.ph.name)}</td><td>${r.q.map(x => `<span class="qout q-${x.state}">${esc(qDesc(x))}</span>`).join(' ')}</td><td>${esc(r.owner)}</td></tr>`).join('')}
+    </tbody></table></div></section>`;
+}
+
+function viewList(){ return gridView(rows()); }
+
+function viewSettings(){
+  const P = state.settings.phases;
+  return `<div class="settings">
+    <div><h3>工程のひな形</h3>
+      <p class="note">新しく追加する開発アイテムに、最初に入る工程です。開発アイテムごとの工程は、マトリクスの各アイテムの「工程」で変えます。</p>
+      ${P.map((p,i) => `<div class="phrow" ${reorderAttrs('template', p.id)}>${reorderHandle()}<input type="text" data-phname="${esc(p.id)}" value="${esc(p.name)}">
+        <button data-act="phUp" data-ph="${esc(p.id)}" ${i===0?'disabled':''}>↑</button>
+        <button data-act="phDown" data-ph="${esc(p.id)}" ${i===P.length-1?'disabled':''}>↓</button>
+        <button class="danger" data-act="phDel" data-ph="${esc(p.id)}">削除</button></div>`).join('')}
+      <button data-act="phAdd">＋ 工程を追加</button>
+      <p class="note">ひな形を変えても、追加済みの開発アイテムの工程は変わりません。</p></div>
+    <div><h3>滞留とみなす日数</h3>
+      <input type="number" min="1" max="365" data-set="staleDays" value="${esc(state.settings.staleDays)}"> 日
+      <p class="note">直前の手順が終わってからこの日数を超えても次の手順が終わっていない工程を「滞留」にします。</p></div>
+    ${qSettingsSection()}
+    <div><h3>RedmineのチケットURL</h3>
+      <input type="text" data-set="redmineUrl" value="${esc(state.settings.redmineUrl)}" placeholder="https://redmine.example.com/issues/" style="width:100%">
+      <p class="note">入れておくと、チケット番号がRedmineへのリンクになります。</p></div>
+    <div><h3>データファイル</h3>
+      ${APP ? `<p class="note">${esc(sync.path)} に保存しています。変更するとすぐファイルに書き込み、${POLL_MS/1000}秒ごとと画面に戻ったときにファイルを読み直して、ほかの人の変更を反映します。同じ項目を同時に変えたときは、後から保存した人の内容が残ります。</p>`
+      : `<p class="note">「${esc(sync.name)}」につないでいます。変更するとすぐファイルに書き込み、${POLL_MS/1000}秒ごとと画面に戻ったときにファイルを読み直して、ほかの人の変更を反映します。同じ項目を同時に変えたときは、後から保存した人の内容が残ります。</p>
+        <p class="note">index.html を直接開いているので、開くたびに読み書きの許可を求められます。データファイルと同じフォルダのアプリ（exe）から開くと、許可は要りません。</p>
+        <button data-act="openShared">別のファイルを開く</button>
+        <button data-act="disconnect">接続を外す</button>`}</div>
+    ${APP && HANDOFF.statusPath ? `<div><h3>ほかのプログラムとのやりとり</h3>
+      <p class="note">AIエージェントや自作のスクリプトには、「${esc(HANDOFF.guidePath)} を読んで、その通りに状況を確認して」と伝えてください。使い方の説明はこのファイルにあり、状況の読み方と変更の頼み方が書いてあります。</p>
+      <p class="note">状況（読むだけ）：${esc(HANDOFF.statusPath)}<br>変更の依頼を置くフォルダ：${esc(HANDOFF.inboxPath)}</p>
+      <p class="note">状況はデータが変わったときと日付が変わったときに書き直します。依頼は、このアプリを開いているPCのどれかが${POLL_MS/1000}秒ごとに受け取って反映し、結果を同じフォルダの done に置きます。</p></div>` : ''}
+    <details class="analysis-details"><summary>データの置換・削除</summary>
+      <p class="note">「JSON保存」で今のデータをファイルに書き出せます（控えや受け渡し用）。「JSON読込」は今のデータを丸ごと置き換えます${sync.mode !== 'off' ? '（データファイルにも反映されます）' : ''}。</p>
+      <button data-act="resetSample">サンプルデータに戻す</button>
+      <button class="danger" data-act="clearAll">すべて削除</button></details>
+  </div>`;
+}
+
+function renderDrawer(){
+  drawPanel();
+  document.body.classList.toggle('drawer-open', !$('#drawer').hidden);
+}
+function drawPanel(){
+  const d = $('#drawer');
+  if (!ui.open){ d.hidden = true; d.innerHTML = ''; return; }
+  if (ui.open.kind === 'phases') return renderPhaseDrawer(d);
+  const {it, fn} = find(ui.open.item, ui.open.fn);
+  const ph = it && it.phases.find(p => p.id === ui.open.ph);
+  if (!it || !fn || !ph){ ui.open = null; d.hidden = true; return; }
+  const c = getCell(fn, ph.id), st = status(c);
+  d.hidden = false;
+  // 判子の色は、この工程の状態の色にそろえる（工程マップと同じ）
+  const sc = {done:'done', wip:'wip', stale:'stale', overdue:'over', gap:'gap', todo:'todo', na:'na'}[st.code];
+  const owner = fn.owner || it.owner;
+  d.innerHTML = `<div class="dhead"><div><div class="dpath">${esc(it.name)} ／ ${fn.group ? `${esc(fn.group)} ／ ` : ''}${esc(fn.name)}</div><h2>${esc(ph.name)}</h2>
+      <div class="dstate"><span class="badge st-${st.code}">${esc(st.label)}</span>
+      <label class="na-toggle" title="この機能はこの工程を通らない。集計から外し、工程マップには斜線で出す"><input type="checkbox" data-f="na" ${c.na?'checked':''}> この機能では対象外</label></div></div>
+      <button data-act="close" class="dclose" title="閉じる（Esc）">✕ 閉じる</button></div>
+    <div class="dsec steps ${c.na?'disabled':''}" style="--sc:var(--${sc})">
+      <div class="dsec-head"><h3>手順</h3><span class="hint">判子を押すと今日の日付が入ります。日付は直せます</span></div>
+      ${STEPS.map(s => { const skip = stepSkipped(c, s.k), done = !skip && !!c.steps[s.k];
+        return `<div class="step ${skip?'step-skipped':''}">
+        <label class="stamp-toggle"><input type="checkbox" class="vh" data-step="${s.k}" ${done?'checked':''} ${skip||c.na?'disabled':''}><span class="stamp" aria-hidden="true">${skip?'−':s.s}</span><span class="step-name">${s.l}</span></label>
+        ${skip ? '<span class="skipped-label">省略中</span>' : `<input type="date" aria-label="${s.l}の実施日" data-stepdate="${s.k}" value="${esc(c.steps[s.k]||'')}" ${c.na?'disabled':''}>`}
+        <label class="skip-toggle"><input type="checkbox" data-skip="${s.k}" ${skip?'checked':''} ${c.na?'disabled':''}> 省略</label>
+        ${skip
+          ? `<label class="skip-reason">省略理由（任意）<input type="text" data-skipreason="${s.k}" value="${esc(c.skipReasons?.[s.k]||'')}" placeholder="例：関係者への共有が不要" ${c.na?'disabled':''}></label><span class="step-hint">未実施・抜けには数えません。${c.steps[s.k]?'以前の実施日は残してあり、省略をやめると戻ります。':''}</span>`
+          : `<span class="step-hint">${s.hint}${stepCount(c, s.k) > 1 ? `（いまの日付は ${stepCount(c, s.k)} 回目）` : ''}</span>${roundsSection(c, s)}`}</div>`; }).join('')}
+    </div>
+    ${qDrawerSection(it, fn, ph, c)}
+    ${attachSection(it, fn, ph, c)}
+    <div class="dsec dform">
+      <label class="frow"><span class="flbl">レビュー予定日</span><span class="fval"><input type="date" data-f="due" value="${esc(c.due||'')}" ${stepSkipped(c,'review')?'disabled':''}>${stepSkipped(c,'review')?'<span class="step-hint">レビュー省略中のため、予定日は判定に使いません</span>':''}</span></label>
+      <label class="frow"><span class="flbl">チケット</span><span class="fval"><input type="text" data-f="ticket" value="${esc(c.ticket)}" placeholder="例: 4588, 4590（複数はカンマ区切り）"><span class="links">${ticketLinks(c.ticket)}</span></span></label>
+      <label class="frow"><span class="flbl">担当</span><span class="fval"><input type="text" data-f="owner" value="${esc(c.owner)}" placeholder="${owner ? `空欄なら機能の担当「${esc(owner)}」` : '担当者名'}"></span></label>
+      <div class="frow"><span class="flbl">リンク</span><span class="fval">${linkSection(it, fn, ph, c)}</span></div>
+      <label class="frow top"><span class="flbl">備考</span><span class="fval"><textarea data-f="note" placeholder="未対応の理由など">${esc(c.note)}</textarea></span></label>
+    </div>
+    <div class="dfoot">${lastChangeFoot(c)}</div>`;
+}
+
+function renderPhaseDrawer(d){
+  const {it} = find(ui.open.item);
+  if (!it){ ui.open = null; d.hidden = true; return; }
+  const P = it.phases;
+  const known = [...new Set([...state.settings.phases, ...state.items.flatMap(x => x.phases)].map(p => p.name))];
+  d.hidden = false;
+  d.innerHTML = `<div class="dhead"><div><div class="muted">${esc(it.name)}</div><h2>通る工程</h2></div>
+      <button data-act="close" class="dclose" title="閉じる（Esc）">✕ 閉じる</button></div>
+    <p class="note">この開発アイテムが通る工程を、通る順に並べます。同じ工程を2回やるときは「複製」で増やします。</p>
+    <div class="sec">${P.map((p,i) => `<div class="phrow" ${reorderAttrs('itemPhases', p.id)}>${reorderHandle()}<input type="text" data-iphname="${esc(p.id)}" value="${esc(p.name)}">
+        <button data-act="iphMove" data-dir="-1" data-ph="${esc(p.id)}" ${i===0?'disabled':''} title="前へ">↑</button>
+        <button data-act="iphMove" data-dir="1" data-ph="${esc(p.id)}" ${i===P.length-1?'disabled':''} title="後へ">↓</button>
+        <button data-act="iphDup" data-ph="${esc(p.id)}" title="すぐ後ろに同じ工程をもう1つ足す">複製</button>
+        <button class="danger" data-act="iphDel" data-ph="${esc(p.id)}">削除</button></div>`).join('') || '<p class="muted">工程がありません。</p>'}</div>
+    <div class="sec"><span class="lbl">工程を足す（ひな形やほかのアイテムの工程名から選べます）</span>
+      <div class="phrow"><input type="text" id="iphNew" list="phNames" placeholder="例: 結合テスト"><button class="primary" data-act="iphAdd">＋ 追加</button></div>
+      <datalist id="phNames">${known.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+    <p class="note">工程を削除すると、この開発アイテムでのその工程の記録も消えます。一部の機能だけ通らない工程は、削除せずにセルを開いて「対象外」にします。</p>`;
+}
+
+// ---- ダイアログ ----
+// ブラウザの入力履歴（前に打った文字の候補）は出さない。前に入れた名前が別の欄に出てきて紛らわしく、
+// 利用者には消すすべもないため。候補が要る欄は、アプリが自分で出す（suggestAttach）。
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.hasAttribute('autocomplete')) t.setAttribute('autocomplete', 'off');
+});
+// 入力欄で Enter を押したら OK にする。ブラウザは最初のボタン（キャンセル）を押したものとみなすため。
+// 複数行の欄の改行と、日本語を変換している最中の Enter（確定）はそのまま。
+$('#dlg').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  const t = e.target, form = t.closest?.('form');
+  if (!form || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON') return;
+  const ok = form.querySelector('button[value="ok"]');
+  if (!ok) return;
+  e.preventDefault();
+  form.requestSubmit(ok);
+});
+function formDialog(title, fields, onOk){
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog" autocomplete="off"><h3>${esc(title)}</h3>
+    ${fields.map(f => `<label>${esc(f.label)}${f.multiline
+      ? `<textarea name="${f.name}" placeholder="${esc(f.ph||'')}">${esc(f.value||'')}</textarea>`
+      : f.options?.length
+        ? `<span class="suggest-wrap"><input name="${f.name}" value="${esc(f.value||'')}" ${f.required?'required':''} placeholder="${esc(f.ph||'')}" autocomplete="off" data-suggest="${f.name}"></span>`
+        : `<input name="${f.name}" value="${esc(f.value||'')}" ${f.required?'required':''} placeholder="${esc(f.ph||'')}">`}${
+      f.suggest?.length ? `<span class="taghint">${f.suggest.map(t => `<span class="tag" data-addtag="${esc(t)}" data-for="${f.name}" title="クリックで追加">#${esc(t)}</span>`).join('')}</span>` : ''}</label>`).join('')}
+    <div class="dbtn"><button value="cancel" formnovalidate>キャンセル</button><button value="ok" class="primary">OK</button></div></form>`;
+  dlg.returnValue = '';
+  // 候補のタグを押すと、入力欄の末尾に足す
+  dlg.onclick = e => {
+    const t = e.target.closest('[data-addtag]'); if (!t) return;
+    e.preventDefault();
+    const inp = dlg.querySelector(`input[name="${t.dataset.for}"]`);
+    inp.value = parseTags(inp.value + ',' + t.dataset.addtag).join(', ');
+  };
+  dlg.onclose = () => {
+    if (dlg.returnValue !== 'ok') { syncNow(); return; }
+    const v = Object.fromEntries(new FormData(dlg.querySelector('form')));
+    for (const k in v) v[k] = v[k].trim();
+    onOk(v); save(); render();
+  };
+  // 候補のある欄は、ブラウザの候補表示ではなく、打った文字で絞り込める候補の一覧を出す
+  for (const f of fields) if (f.options?.length) suggestAttach(dlg.querySelector(`[data-suggest="${f.name}"]`), f.options);
+  dlg.showModal();
+}
+
+// ---- 出力 ----
+function download(name, text, type){
+  // アプリでは保存先を選ぶ画面を出し、書き込みはアプリ本体が行う
+  if (APP){
+    invoke('export_text', {name, contents: text, kind: type === 'text/csv' ? 'csv' : type === 'text/html' ? 'html' : 'json'})
+      .then(saved => { if (saved) toast(`${name} を保存しました`); })
+      .catch(e => notify(e.message));
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportCsv(){ download(`工程進捗_${fmt(today())}.csv`, exportCsvText(), 'text/csv'); }
+function exportCsvText(){
+  // = + - @ などで始まるセルは、Excel で開くと式として動くので、先頭に ' を付けて文字にする
+  const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
+  const head = ['開発アイテム','タグ','親機能','機能','機能の備考','工程','状態',...STEPS.map(s=>s.l),'レビュー予定日','担当','Redmine','更新日','備考','リンク',...qInputs().map(d=>`${d.label}(${d.unit})`),'品質','添付',...STEPS.map(s=>s.l+'省略理由')];
+  const save = ui.todoOnly; ui.todoOnly = false;
+  const lines = rows().map(r => [r.it.name, (r.it.tags || []).join(', '), r.fn.group || '', r.fn.name, r.fn.note, r.ph.name, r.st.label, ...STEPS.map(s => stepAllText(r.c,s.k)), r.c.due, r.owner, r.c.ticket, r.c.updated, r.c.note, cellLinks(r.c).map(l => l.label ? `${l.label} <${l.target}>` : l.target).join('\n'), ...qInputs().map(d => qApplies(d, r.ph.name) ? qText(qValue(r.fn, r.c, d.id)) : ''), qSummary(r.fn, r.ph, r.c), activeFiles(r.c).map(f => f.path).join('\n'),...STEPS.map(s=>stepSkipped(r.c,s.k)?r.c.skipReasons?.[s.k]||'':'')].map(q).join(','));
+  ui.todoOnly = save;
+  return '﻿' + [head.map(q).join(','), ...lines].join('\r\n');
+}
+
+// ---- 操作 ----
+// 行を変えたら、日付と「誰が・どこから」を残す。依頼で変えたときは HO_TOUCH（依頼元・もとの議事録など）
+function touch(c){
+  c.updated = fmt(today());
+  c.lastChange = HO_TOUCH ? {...HO_TOUCH, at:new Date().toISOString()}
+    : {via:'screen', ...(ATTACH.user ? {by:ATTACH.user} : {}), at:new Date().toISOString()};
+}
+function lastChangeText(c){
+  const lc = c.lastChange;
+  if (!lc) return '';
+  return lc.via === 'request' ? `依頼で更新${lc.by ? `（${lc.by}）` : ''}` : `画面で更新${lc.by ? `（${lc.by}）` : ''}`;
+}
+const sharedWarn = () => sync.mode !== 'off' ? `\nデータファイル「${sync.name}」につないでいるため、チーム全員のデータが変わります。\n` : '';
+function movePhase(id, dir){
+  const P = state.settings.phases, i = P.findIndex(p => p.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= P.length) return;
+  [P[i], P[j]] = [P[j], P[i]];
+}
+
+const actions = {
+  ...workspaceActions,
+  ...qualityActions,
+  ...settingsActions,
+  ...archiveActions,
+  ...insightActions,
+  tab: el => { ui.tab = el.dataset.tab; ui.open = null; rememberUi(); },
+  goTodo: () => { ui.tab = 'todo'; rememberUi(); },
+  open: el => { ui.open = {item:el.dataset.item, fn:el.dataset.fn, ph:el.dataset.ph}; },
+  close: () => { ui.open = null; },
+  addItem: () => formDialog('開発アイテムを追加', [
+      {name:'name', label:'名前', required:true, ph:'例: ITEM-103 請求書の電子化'},
+      {name:'owner', label:'責任者', ph:'例: 山本'},
+      {name:'tags', label:'タグ（カンマか読点で区切る）', ph:'例: 設計中, 改修', value:ui.tag, suggest:allTags()}],
+    v => { const it = {id:uid(), name:v.name, owner:v.owner, tags:parseTags(v.tags), phases:state.settings.phases.map(p => ({id:uid(), name:p.name})), functions:[]}; state.items.push(it); }),
+  editItem: el => { const {it} = find(el.dataset.item); formDialog('開発アイテムを編集', [
+      {name:'name', label:'名前', required:true, value:it.name}, {name:'owner', label:'責任者', value:it.owner},
+      {name:'tags', label:'タグ（カンマか読点で区切る）', value:(it.tags || []).join(', '), ph:'例: 設計中, 改修', suggest:allTags()}],
+    v => Object.assign(it, {name:v.name, owner:v.owner, tags:parseTags(v.tags)})); },
+  filterTag: el => { ui.tag = ui.tag === el.dataset.tag ? '' : el.dataset.tag; },
+  delItem: async el => { const id = el.dataset.item, name = find(id).it?.name;
+    if (!(await askConfirm(`「${name}」と、その中の機能・記録をすべて削除します。よろしいですか？（Ctrl+Z で戻せます）`, {ok:'削除する', danger:true}))) return;
+    // 確認を待つあいだにデータが読み直されていることがあるので、id で探し直す
+    const {it} = find(id); if (!it) return;
+    undoPoint(`開発アイテム「${it.name}」の削除`);
+    state.items = state.items.filter(x => x !== it); if (ui.open?.item === it.id) ui.open = null; save(); render(); },
+  addFn: el => { const {it} = find(el.dataset.item); formDialog(`機能を追加（${it.name}）`, [
+      {name:'group', label:'親機能（任意。同じ親機能の機能はまとめて表示）', ph:'例: 受注登録', options:fnGroups(it)},
+      {name:'name', label:'機能名', required:true, ph:'例: 画面編'}, {name:'owner', label:'担当', ph:'例: 中村'},
+      {name:'note', label:'備考', multiline:true, ph:'仕様の補足、保留の理由など'}],
+    v => it.functions.push({id:uid(), ...(v.group ? {group:v.group} : {}), name:v.name, owner:v.owner, note:v.note, cells:{}})); },
+  editFn: el => { const {it, fn} = find(el.dataset.item, el.dataset.fn); formDialog('機能を編集', [
+      {name:'group', label:'親機能（任意。同じ親機能の機能はまとめて表示）', value:fn.group, ph:'例: 受注登録', options:fnGroups(it)},
+      {name:'name', label:'機能名', required:true, value:fn.name}, {name:'owner', label:'担当', value:fn.owner},
+      {name:'note', label:'備考', multiline:true, value:fn.note}],
+    v => { const {group, ...rest} = v; Object.assign(fn, rest); if (group) fn.group = group; else delete fn.group; }); },
+  delFn: async el => { const itemId = el.dataset.item, fnId = el.dataset.fn, name = find(itemId, fnId).fn?.name;
+    if (!(await askConfirm(`機能「${name}」と、その記録を削除します。よろしいですか？（Ctrl+Z で戻せます）`, {ok:'削除する', danger:true}))) return;
+    const {it, fn} = find(itemId, fnId); if (!fn) return;
+    undoPoint(`機能「${fn.name}」の削除`);
+    it.functions = it.functions.filter(x => x !== fn); if (ui.open?.fn === fn.id) ui.open = null; save(); render(); },
+  phUp: el => { movePhase(el.dataset.ph, -1); save(); },
+  phDown: el => { movePhase(el.dataset.ph, 1); save(); },
+  phAdd: () => formDialog('工程を追加', [{name:'name', label:'工程名', required:true, ph:'例: 総合テスト'}],
+    v => state.settings.phases.push({id:uid(), name:v.name})),
+  phDel: el => { undoPoint('工程のひな形の削除'); state.settings.phases = state.settings.phases.filter(x => x.id !== el.dataset.ph); save(); },
+  itemPhases: el => { ui.open = {kind:'phases', item:el.dataset.item}; },
+  iphMove: el => { const {it} = find(ui.open.item), P = it.phases, i = P.findIndex(p => p.id === el.dataset.ph), j = i + Number(el.dataset.dir);
+    if (i < 0 || j < 0 || j >= P.length) return false;
+    [P[i], P[j]] = [P[j], P[i]]; save(); },
+  iphDup: el => { const {it} = find(ui.open.item), i = it.phases.findIndex(p => p.id === el.dataset.ph);
+    if (i < 0) return false;
+    const base = it.phases[i].name.replace(/（\d+回目）$/, '');
+    const n = it.phases.filter(p => p.name.replace(/（\d+回目）$/, '') === base).length + 1;
+    it.phases.splice(i + 1, 0, {id:uid(), name:`${base}（${n}回目）`}); save(); },
+  iphDel: async el => { const itemId = ui.open.item, phId = el.dataset.ph;
+    const look = () => { const {it} = find(itemId); return {it, p: it?.phases.find(x => x.id === phId)}; };
+    let {it, p} = look();
+    if (!p) return false;
+    const used = it.functions.some(fn => fn.cells[p.id]);
+    if (used && !(await askConfirm(`「${it.name}」から工程「${p.name}」と、その記録を削除します。` + sharedWarn() + 'よろしいですか？（Ctrl+Z で戻せます）', {ok:'削除する', danger:true}))) return;
+    ({it, p} = look()); if (!p) return;
+    undoPoint(`工程「${p.name}」の削除`);
+    it.phases = it.phases.filter(x => x !== p);
+    for (const fn of it.functions) delete fn.cells[p.id];
+    save(); render(); },
+  iphAdd: () => { const inp = $('#iphNew'), name = inp.value.trim();
+    if (!name){ inp.focus(); return false; }
+    find(ui.open.item).it.phases.push({id:uid(), name}); save(); },
+  exportJson: () => { download(`工程進捗_${fmt(today())}.json`, JSON.stringify(state, null, 2), 'application/json'); return false; },
+  exportCsv: () => { exportCsv(); return false; },
+  exportSnapshot: () => { exportSnapshot(); return false; },
+  openHistory: () => { historyOpen(); return false; },
+  resetSample: async () => { if (!(await askConfirm('今のデータを消して、サンプルデータに置き換えます。' + sharedWarn() + 'よろしいですか？（Ctrl+Z で戻せます）', {ok:'置き換える', danger:true}))) return;
+    undoPoint('サンプルデータへの置き換え'); state = sample(); ui.open = null; ui.item = ''; save(); settingsCommitIfOpen(); render(); },
+  clearAll: async () => { if (!(await askConfirm('すべての開発アイテムと記録を削除します（工程と設定は残ります）。' + sharedWarn() + 'よろしいですか？（Ctrl+Z で戻せます）', {ok:'すべて削除する', danger:true}))) return;
+    undoPoint('すべて削除'); state.items = []; ui.open = null; save(); settingsCommitIfOpen(); render(); },
+  openShared: () => { openShared(); return false; },
+  createShared: el => { createShared(el.dataset.from); return false; },
+  grantAccess: () => { grantAccess(); return false; },
+  retrySync: () => { sync.mode = 'ok'; sync.err = ''; syncNow(); return false; },
+  disconnect: () => { disconnect(); return false; },
+};
+
+// アプリの中では新しい窓を開けないので、Redmine などのリンクは既定のブラウザで開く
+document.addEventListener('click', e => {
+  const a = APP && e.target.closest('a[href]');
+  if (!a || !/^https?:/i.test(a.href)) return;
+  e.preventDefault(); e.stopPropagation();
+  window.__TAURI__.opener.openUrl(a.href).catch(err => notify('開けませんでした: ' + err));
+}, true);
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || e.target.closest('a')) return;
+  const fn = actions[el.dataset.act];
+  if (!fn) return;
+  if (fn(el) !== false) render();
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  // 絞り込み
+  if (t.id === 'fItem'){ ui.item = t.value; return render(); }
+  if (t.id === 'fGroup'){ ui.group = t.checked; rememberUi(); return render(); }
+  if (t.id === 'fTodo'){ ui.todoOnly = t.checked; return render(); }
+  // 設定
+  if (t.dataset.phname){ const p = state.settings.phases.find(x => x.id === t.dataset.phname); if (p && t.value.trim()) p.name = t.value.trim(); save(); return render(); }
+  if (t.dataset.set === 'staleDays'){ const n = parseInt(t.value, 10); if (n > 0) state.settings.staleDays = n; save(); return render(); }
+  if (t.dataset.set === 'redmineUrl'){
+    const u = t.value.trim();
+    if (u && !safeUrl(u)){ notify('RedmineのURLは http:// か https:// で始まるものを入れてください'); return render(); }
+    state.settings.redmineUrl = u; save(); return render();
+  }
+  // 開発アイテムの工程
+  if (t.dataset.iphname && ui.open?.kind === 'phases'){
+    const p = find(ui.open.item).it?.phases.find(x => x.id === t.dataset.iphname);
+    if (p && t.value.trim()) p.name = t.value.trim(); save(); return render();
+  }
+  // 編集パネル
+  if (!ui.open || ui.open.kind || !t.closest('#drawer')) return;
+  const {fn} = find(ui.open.item, ui.open.fn);
+  if (!fn) return;
+  const c = cellForEdit(fn, ui.open.ph);
+  if (t.dataset.skip){ (c.skipped ||= {})[t.dataset.skip] = t.checked; }
+  else if (t.dataset.skipreason){ (c.skipReasons ||= {})[t.dataset.skipreason] = t.value.trim(); }
+  else if (t.dataset.step){
+    if (t.checked){ if (!c.steps[t.dataset.step]) c.steps[t.dataset.step] = fmt(today()); }
+    else stepUndoRound(c, t.dataset.step);
+    // 工程マップで、いま押した判子だけに押す動きを付ける
+    ui.stamp = t.checked ? `${fn.id}:${ui.open.ph}:${t.dataset.step}` : null;
+    setTimeout(() => { ui.stamp = null; }, 400);
+  }
+  else if (t.dataset.stepdate){ stepSetRoundDate(c, t.dataset.stepdate, stepPrior(c, t.dataset.stepdate).length, t.value); }
+  else if (t.dataset.f === 'na'){ c.na = t.checked; }
+  else if (t.dataset.f){ c[t.dataset.f] = t.type === 'text' ? t.value.trim() : t.value; }
+  else return;
+  touch(c); save(); render();
+});
+
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iphNew' && !e.isComposing){ e.preventDefault(); if (actions.iphAdd() !== false){ render(); $('#iphNew')?.focus(); } } });
+$('#fOwner').addEventListener('input', e => { ui.owner = e.target.value.trim(); render(); });
+
+$('#fileImport').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const obj = parseData(r.result);
+      validate(obj);
+      if (!(await askConfirm(`「${f.name}」を読み込み、今のデータを置き換えます。` + sharedWarn() + 'よろしいですか？（Ctrl+Z で戻せます）', {ok:'読み込む', danger:true}))) return;
+      undoPoint(`「${f.name}」の読み込み`); state = obj; ui.open = null; ui.item = ''; save(); render();
+    } catch(err) { notify('読み込めませんでした: ' + err.message); }
+  };
+  r.readAsText(f, 'utf-8');
+});
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.open && !$('#dlg').open){ ui.open = null; render(); } });
+
+render();
+restoreHandle();
+</script>
+</body>
+</html>

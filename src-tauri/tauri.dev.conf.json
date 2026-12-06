@@ -1,0 +1,16 @@
+{
+  "identifier": "com.phaseledger.desktop.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "工程進捗 [開発モード]",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 600,
+        "create": false
+      }
+    ]
+  }
+}
