@@ -1061,7 +1061,7 @@ function itemSection(it, {archived = false} = {}){
     <span class="muted">必要手順完了 ${a}/${t}（${pct(a,t)}%）</span><span class="spacer"></span>
     ${buttons}</div>
     <div class="tablewrap"><table class="matrix">
-    <thead><tr><th>機能</th><th>担当</th>${P.map((p, i)=>`<th${pcls[i]} title="${esc(p.name)}">${phHead(p)}</th>`).join('')}</tr></thead>
+    <thead><tr><th>機能</th><th>担当</th>${P.map((p, i)=>`<th${pcls[i]} title="${esc(p.name)}${archived ? '' : '（右クリックで工程の操作）'}"${archived ? '' : ` data-phmenu data-item="${esc(it.id)}" data-ph="${esc(p.id)}"`}>${phHead(p)}</th>`).join('')}</tr></thead>
     <tbody>${body}</tbody></table></div></section>`;
 }
 
@@ -1336,6 +1336,66 @@ function templateOrderFollow(before){
   }
 }
 
+// 工程マップの右クリックのメニュー。列見出しではその工程の操作、セルではその行の操作と工程の操作を出す。
+// 項目は data-act の共通の処理で動く（「工程」の窓と同じ操作）
+function phaseMenuEntries(it, phId){
+  const P = it.phases, i = P.findIndex(p => p.id === phId);
+  if (i < 0) return [];
+  const p = P[i], base = p.name.replace(/（\d+回目）$/, ''), d = {item:it.id, ph:p.id};
+  return [
+    ['iphMove', '← 工程を前へ移動', {...d, dir:'-1'}, i === 0],
+    ['iphMove', '工程を後ろへ移動 →', {...d, dir:'1'}, i === P.length - 1],
+    ['iphDup', `「${base}」をもう1回入れる（すぐ後ろに次の回）`, d],
+    ['iphRename', '工程の名前を変える', d],
+    null,
+    ['iphDel', `工程「${p.name}」を削除`, d, false, true],
+  ];
+}
+function ctxMenuOpen(x, y, entries, cls = ''){
+  gridCloseMenu();
+  if (!entries.length) return;
+  const menu = document.createElement('div');
+  menu.className = `grid-menu ${cls}`.trim(); menu.setAttribute('role', 'menu');
+  menu.innerHTML = entries.map(m => m ? `<button type="button" role="menuitem" data-act="${m[0]}"${Object.entries(m[2] || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${m[3] ? ' disabled' : ''}${m[4] ? ' class="danger"' : ''}><span>${esc(m[1])}</span></button>` : '<hr>').join('');
+  document.body.append(menu);
+  const box = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, innerWidth - box.width - 8)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, innerHeight - box.height - 8)) + 'px';
+  // 押したら閉じる（操作そのものは data-act の共通の処理が行う）
+  menu.addEventListener('click', e => { if (e.target.closest('button:not([disabled])')) gridCloseMenu(); });
+  menu.querySelector('button:not([disabled])')?.focus();
+}
+function phaseMenuOpen(x, y, th){
+  const {it} = find(th.dataset.item);
+  if (it) ctxMenuOpen(x, y, phaseMenuEntries(it, th.dataset.ph), 'phase-menu');
+}
+function cellMenuOpen(x, y, cell){
+  const {it, fn} = find(cell.dataset.item, cell.dataset.fn), ph = it?.phases.find(p => p.id === cell.dataset.ph);
+  if (!fn || !ph) return;
+  const d = {item:it.id, fn:fn.id, ph:ph.id}, na = getCell(fn, ph.id).na;
+  ctxMenuOpen(x, y, [
+    ['open', '詳細を開く', d],
+    ['cellNa', na ? 'この機能を対象に戻す' : 'この機能だけ対象外にする', d],
+    null,
+    ...phaseMenuEntries(it, ph.id),
+  ], 'phase-menu cell-menu');
+}
+document.addEventListener('contextmenu', e => {
+  const th = e.target.closest('.matrix th[data-phmenu]');
+  const cell = !th && e.target.closest('.matrix .cell[data-act=open]');
+  if (th){ e.preventDefault(); phaseMenuOpen(e.clientX, e.clientY, th); }
+  else if (cell && !cell.closest('.archived')){ e.preventDefault(); cellMenuOpen(e.clientX, e.clientY, cell); }
+});
+// アプリでは、ブラウザの右クリックのメニュー（戻る・更新・印刷など）は使わないので出さない。
+// 入力欄の中と、文字を選んでいるときだけは、コピーや貼り付けのために残す
+document.addEventListener('contextmenu', e => {
+  if (!APP || e.defaultPrevented) return;
+  if (e.target.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')) return;
+  if (String(getSelection?.() || '').trim()) return;
+  e.preventDefault();
+});
+document.addEventListener('click', e => { if (!e.target.closest('.grid-menu')) gridCloseMenu(); });
+
 const actions = {
   ...workspaceActions,
   ...qualityActions,
@@ -1388,15 +1448,32 @@ const actions = {
     v => state.settings.phases.push({id:uid(), name:v.name})),
   phDel: el => { undoPoint('工程のひな形の削除'); state.settings.phases = state.settings.phases.filter(x => x.id !== el.dataset.ph); save(); },
   itemPhases: el => { ui.open = {kind:'phases', item:el.dataset.item}; },
-  iphMove: el => { const {it} = find(ui.open.item), P = it.phases, i = P.findIndex(p => p.id === el.dataset.ph), j = i + Number(el.dataset.dir);
+  // 工程の操作は、「工程」の窓からも、工程マップの列見出しの右クリックからも使う（後者は data-item で開発アイテムを渡す）
+  cellNa: el => { const {it, fn} = find(el.dataset.item, el.dataset.fn), ph = it?.phases.find(p => p.id === el.dataset.ph);
+    if (!fn || !ph) return false;
+    gridToggleNa([{it, fn, ph}]); return false; },
+  iphMove: el => { const {it} = find(el.dataset.item || ui.open?.item); if (!it) return false;
+    const P = it.phases, i = P.findIndex(p => p.id === el.dataset.ph), j = i + Number(el.dataset.dir);
     if (i < 0 || j < 0 || j >= P.length) return false;
+    undoPoint(`工程「${P[i].name}」の移動`, {quiet: true});
     [P[i], P[j]] = [P[j], P[i]]; save(); },
-  iphDup: el => { const {it} = find(ui.open.item), i = it.phases.findIndex(p => p.id === el.dataset.ph);
+  iphDup: el => { const {it} = find(el.dataset.item || ui.open?.item); if (!it) return false;
+    const i = it.phases.findIndex(p => p.id === el.dataset.ph);
     if (i < 0) return false;
     const base = it.phases[i].name.replace(/（\d+回目）$/, '');
     const n = it.phases.filter(p => p.name.replace(/（\d+回目）$/, '') === base).length + 1;
+    undoPoint(`工程「${base}」の${n}回目の追加`, {quiet: true});
     it.phases.splice(i + 1, 0, {id:uid(), name:`${base}（${n}回目）`}); save(); },
-  iphDel: async el => { const itemId = ui.open.item, phId = el.dataset.ph;
+  iphRename: el => { const itemId = el.dataset.item || ui.open?.item, phId = el.dataset.ph;
+    const p = find(itemId).it?.phases.find(x => x.id === phId); if (!p) return false;
+    formDialog('工程の名前を変える', [{name:'name', label:'工程名', required:true, value:p.name}], v => {
+      const q = find(itemId).it?.phases.find(x => x.id === phId);
+      if (!q || !v.name || v.name === q.name) return;
+      if (FORBIDDEN_KEYS.has(v.name)){ toast('その名前は使えません'); return; }
+      undoPoint(`工程「${q.name}」の名前の変更`, {quiet: true}); q.name = v.name.slice(0, 200);
+    });
+    return false; },
+  iphDel: async el => { const itemId = el.dataset.item || ui.open?.item, phId = el.dataset.ph;
     const look = () => { const {it} = find(itemId); return {it, p: it?.phases.find(x => x.id === phId)}; };
     let {it, p} = look();
     if (!p) return false;

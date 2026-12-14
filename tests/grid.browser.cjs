@@ -423,6 +423,37 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    const bad=JSON.parse(JSON.stringify(strip(state)));bad.items[0].functions[0].release='来月';let refused=false;try{validate(bad);}catch{refused=true;}check(refused,'a malformed release date is not loaded');
    check(exportCsvText().split('\r\n')[0].includes('リリース予定日'),'the CSV has the release date');
    state=sample();render();}
+  {// 工程マップの列見出しの右クリック：移動・もう1回・名前・削除
+   state=sample();ui.tab='matrix';ui.item='';render();
+   const pmIt=state.items[0],names=()=>find(pmIt.id).it.phases.map(p=>p.name),n0=names();
+   const thAt=i=>document.querySelectorAll('#view section.panel')[0].querySelectorAll('th[data-phmenu]')[i];
+   const openAt=i=>{const th=thAt(i),b=th.getBoundingClientRect();th.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+5,clientY:b.top+5}));return document.querySelector('.phase-menu');};
+   let pm=openAt(0);check(pm&&pm.querySelector('[data-act=iphMove][data-dir="-1"]').disabled&&pm.querySelector('[data-act=iphDel]'),'right-clicking a process header opens its menu');
+   pm.querySelector('[data-act=iphMove][data-dir="1"]').click();await Promise.resolve();
+   check(names()[1]===n0[0]&&names()[0]===n0[1]&&!document.querySelector('.phase-menu'),'the process moves right and the menu closes');
+   await Promise.resolve();undoLatest();check(names().join()===n0.join(),'the move can be undone');
+   pm=openAt(1);pm.querySelector('[data-act=iphDup]').click();await Promise.resolve();
+   check(names().length===n0.length+1&&names()[2]===n0[1]+'（2回目）','another round is added right after it');
+   pm=openAt(2);check(pm.querySelector('[data-act=iphDel]').textContent.includes('2回目'),'the menu names the process it deletes');
+   pm.querySelector('[data-act=iphDel]').click();await Promise.resolve();
+   check(names().join()===n0.join(),'an unused round is deleted at once');
+   const used=find(pmIt.id).it.phases[1];const okAsk=askConfirm;let asked='';askConfirm=async m=>{asked=m;return true;};
+   pm=openAt(1);pm.querySelector('[data-act=iphDel]').click();for(let i=0;i<10;i++)await Promise.resolve();askConfirm=okAsk;
+   check(asked.includes(used.name)&&!find(pmIt.id).it.phases.some(p=>p.id===used.id),'a process with records asks before it is deleted');
+   await Promise.resolve();undoLatest();check(find(pmIt.id).it.phases.some(p=>p.id===used.id),'the deletion can be undone');
+   pm=openAt(0);pm.querySelector('[data-act=iphRename]').click();const rd2=$('#dlg');rd2.querySelector('input[name=name]').value='基本設計';rd2.returnValue='ok';const rh2=rd2.onclose;rd2.onclose=null;rd2.close();rh2();
+   check(names()[0]==='基本設計','a process can be renamed from its header');
+   // セルの右クリック：詳細・対象外・工程の操作
+   ui.tab='matrix';render();const cmIt=find(pmIt.id).it,cmFn=cmIt.functions[0],cmPh=cmIt.phases[1];
+   const cellEl=document.querySelector('#view .cell[data-fn="'+cmFn.id+'"][data-ph="'+cmPh.id+'"]'),cb2=cellEl.getBoundingClientRect();
+   cellEl.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:cb2.left+5,clientY:cb2.top+5}));
+   let cm=document.querySelector('.cell-menu');check(cm&&cm.querySelector('[data-act=open]')&&cm.querySelector('[data-act=cellNa]')&&cm.querySelector('[data-act=iphDel]'),'right-clicking a cell offers the row and its process');
+   cm.querySelector('[data-act=cellNa]').click();check(getCell(find(cmIt.id,cmFn.id).fn,cmPh.id).na&&!document.querySelector('.cell-menu'),'the cell is made 対象外 from its menu');
+   await Promise.resolve();undoLatest();check(!getCell(find(cmIt.id,cmFn.id).fn,cmPh.id).na,'and it can be undone');
+   const cellEl2=document.querySelector('#view .cell[data-fn="'+cmFn.id+'"][data-ph="'+cmPh.id+'"]');cellEl2.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:cb2.left+5,clientY:cb2.top+5}));
+   document.querySelector('.cell-menu [data-act=open]').click();check(ui.open&&ui.open.fn===cmFn.id&&ui.open.ph===cmPh.id,'the cell menu opens the details');ui.open=null;render();
+   state.items[0].archived=fmt(today());ui.tab='archive';render();check(document.querySelector('#view section.panel.archived')&&!document.querySelector('#view th[data-phmenu]'),'archived items have no process menu');
+   state=sample();ui.tab='matrix';render();}
   {// リリース順：機能をリリース予定日の近い順に並べる
    state=sample();const rf=state.items.flatMap(it=>it.functions.map(fn=>({it,fn})));
    rf[0].fn.release='2027-03-01';rf[3].fn.release='2027-01-10';rf[1].fn.release='2027-02-01';

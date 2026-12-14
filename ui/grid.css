@@ -39,6 +39,9 @@
 .grid-menu button{display:flex;width:100%;justify-content:space-between;gap:24px;border:0;background:transparent;padding:7px 10px;font-size:12.5px;text-align:left;color:var(--ink);border-radius:5px}
 .grid-menu button:hover,.grid-menu button:focus-visible{background:var(--wip-bg);outline:none}
 .grid-menu button[data-grid-menu=delete]{color:var(--over)}
+.grid-menu button.danger{color:var(--over)}
+.grid-menu button:disabled{opacity:.4;cursor:default;background:transparent}
+.matrix th[data-phmenu]{cursor:context-menu}
 .grid-menu kbd{font:inherit;color:var(--muted)}
 .grid-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 /* Links attached to a record */

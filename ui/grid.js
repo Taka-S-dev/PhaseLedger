@@ -611,7 +611,7 @@ document.addEventListener('contextmenu',e=>{
 });
 document.addEventListener('keydown',e=>{
   const menu=document.querySelector('.grid-menu');if(!menu)return;
-  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();gridCloseMenu();gridCell(grid.selected.r,grid.selected.c)?.focus();}
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();gridCloseMenu();if(grid.selected)gridCell(grid.selected.r,grid.selected.c)?.focus();}
   else if(['ArrowDown','ArrowUp'].includes(e.key)){
     e.preventDefault();e.stopImmediatePropagation();
     const bs=[...menu.querySelectorAll('button')],i=bs.indexOf(document.activeElement);
