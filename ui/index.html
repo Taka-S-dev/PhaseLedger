@@ -361,6 +361,7 @@ function validate(obj){
     for (const fn of it.functions){
       withId(fn, '機能'); str(fn.note, '機能の備考'); str(fn.group, '親機能');
       if (fn.group != null && fn.group.length > 100) bad('親機能');
+      if (fn.release != null && !(typeof fn.release === 'string' && DATE_RE.test(fn.release))) bad('リリース予定日');
       if (!plain(fn.cells)) bad('工程の記録');
       for (const [k, c] of Object.entries(fn.cells)){
         if (!ID_RE.test(k) || !plain(c) || !plain(c.steps ?? {})) bad('工程の記録');
@@ -956,6 +957,21 @@ function viewPhaseSummary(){
     <tbody>${body}</tbody></table></div></section>`;
 }
 
+// 機能のリリース予定。すべての工程が完了（対象外を除く）していれば済み、過ぎても終わっていなければ遅れ
+function releaseState(it, fn){
+  if (!fn.release) return null;
+  const done = it.phases.every(ph => ['done', 'na'].includes(status(getCell(fn, ph.id)).code));
+  const left = Math.round((new Date(fn.release + 'T00:00:00') - today()) / 86400000);
+  return {date: fn.release, done, late: !done && left < 0, soon: !done && left >= 0 && left <= 14, left};
+}
+function releaseMark(it, fn){
+  const r = releaseState(it, fn);
+  if (!r) return '';
+  const cls = r.done ? 'done' : r.late ? 'late' : r.soon ? 'soon' : '';
+  const tip = r.done ? 'リリース予定日（工程はすべて完了）' : r.late ? `リリース予定日を${-r.left}日過ぎて、終わっていない工程があります` : r.left === 0 ? 'リリース予定日は今日です' : `リリース予定日まであと${r.left}日`;
+  return `<span class="rel-mark${cls ? ' ' + cls : ''}" title="${esc(tip)}">${r.done ? '✓ ' : ''}リリース ${short(r.date)}</span>`;
+}
+
 const isOpen = (it, fn, ph) => !ui.open?.kind && ui.open?.item === it.id && ui.open?.fn === fn.id && ui.open?.ph === ph.id;
 function cellButton(it, fn, ph){
   const c = getCell(fn, ph.id), st = status(c);
@@ -1013,7 +1029,7 @@ function itemSection(it, {archived = false} = {}){
      body += `<tr class="fgroup"><th colspan="${span}"><span class="fgroup-name">${esc(seg.group)}</span><span class="muted">${seg.fns.length}件・必要手順完了 ${ga}/${gt}</span></th></tr>`;
    }
    for (const fn of seg.fns){
-    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}<span class="rowbtns">
+    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}${releaseMark(it, fn)}<span class="rowbtns">
       <button data-act="editFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="編集">✎</button>
       <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span>${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</th>
       <td class="muted">${esc(fn.owner)}</td>${P.map((ph, i) => `<td${pcls[i]}>${cellButton(it, fn, ph)}</td>`).join('')}</tr>`;
@@ -1216,7 +1232,7 @@ function formDialog(title, fields, onOk){
       ? `<textarea name="${f.name}" placeholder="${esc(f.ph||'')}">${esc(f.value||'')}</textarea>`
       : f.options?.length
         ? `<span class="suggest-wrap"><input name="${f.name}" value="${esc(f.value||'')}" ${f.required?'required':''} placeholder="${esc(f.ph||'')}" autocomplete="off" data-suggest="${f.name}"></span>`
-        : `<input name="${f.name}" value="${esc(f.value||'')}" ${f.required?'required':''} placeholder="${esc(f.ph||'')}">`}${
+        : `<input name="${f.name}" type="${f.type||'text'}" value="${esc(f.value||'')}" ${f.required?'required':''} placeholder="${esc(f.ph||'')}">`}${
       f.suggest?.length ? `<span class="taghint">${f.suggest.map(t => `<span class="tag" data-addtag="${esc(t)}" data-for="${f.name}" title="クリックで追加">#${esc(t)}</span>`).join('')}</span>` : ''}</label>`).join('')}
     <div class="dbtn"><button value="cancel" formnovalidate>キャンセル</button><button value="ok" class="primary">OK</button></div></form>`;
   dlg.returnValue = '';
@@ -1256,9 +1272,9 @@ function exportCsv(){ download(`工程進捗_${fmt(today())}.csv`, exportCsvText
 function exportCsvText(){
   // = + - @ などで始まるセルは、Excel で開くと式として動くので、先頭に ' を付けて文字にする
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
-  const head = ['開発アイテム','タグ','親機能','機能','機能の備考','工程','状態',...STEPS.map(s=>s.l),'レビュー予定日','担当','Redmine','更新日','備考','リンク',...qInputs().map(d=>`${d.label}(${d.unit})`),'品質','添付',...STEPS.map(s=>s.l+'省略理由')];
+  const head = ['開発アイテム','タグ','親機能','機能','機能の備考','リリース予定日','工程','状態',...STEPS.map(s=>s.l),'レビュー予定日','担当','Redmine','更新日','備考','リンク',...qInputs().map(d=>`${d.label}(${d.unit})`),'品質','添付',...STEPS.map(s=>s.l+'省略理由')];
   const save = ui.todoOnly; ui.todoOnly = false;
-  const lines = rows().map(r => [r.it.name, (r.it.tags || []).join(', '), r.fn.group || '', r.fn.name, r.fn.note, r.ph.name, r.st.label, ...STEPS.map(s => stepAllText(r.c,s.k)), r.c.due, r.owner, r.c.ticket, r.c.updated, r.c.note, cellLinks(r.c).map(l => l.label ? `${l.label} <${l.target}>` : l.target).join('\n'), ...qInputs().map(d => qApplies(d, r.ph.name) ? qText(qValue(r.fn, r.c, d.id)) : ''), qSummary(r.fn, r.ph, r.c), activeFiles(r.c).map(f => f.path).join('\n'),...STEPS.map(s=>stepSkipped(r.c,s.k)?r.c.skipReasons?.[s.k]||'':'')].map(q).join(','));
+  const lines = rows().map(r => [r.it.name, (r.it.tags || []).join(', '), r.fn.group || '', r.fn.name, r.fn.note, r.fn.release, r.ph.name, r.st.label, ...STEPS.map(s => stepAllText(r.c,s.k)), r.c.due, r.owner, r.c.ticket, r.c.updated, r.c.note, cellLinks(r.c).map(l => l.label ? `${l.label} <${l.target}>` : l.target).join('\n'), ...qInputs().map(d => qApplies(d, r.ph.name) ? qText(qValue(r.fn, r.c, d.id)) : ''), qSummary(r.fn, r.ph, r.c), activeFiles(r.c).map(f => f.path).join('\n'),...STEPS.map(s=>stepSkipped(r.c,s.k)?r.c.skipReasons?.[s.k]||'':'')].map(q).join(','));
   ui.todoOnly = save;
   return '﻿' + [head.map(q).join(','), ...lines].join('\r\n');
 }
@@ -1338,13 +1354,17 @@ const actions = {
   addFn: el => { const {it} = find(el.dataset.item); formDialog(`機能を追加（${it.name}）`, [
       {name:'group', label:'親機能（任意。同じ親機能の機能はまとめて表示）', ph:'例: 受注登録', options:fnGroups(it)},
       {name:'name', label:'機能名', required:true, ph:'例: 画面編'}, {name:'owner', label:'担当', ph:'例: 中村'},
+      {name:'release', label:'リリース予定日（任意）', type:'date'},
       {name:'note', label:'備考', multiline:true, ph:'仕様の補足、保留の理由など'}],
-    v => it.functions.push({id:uid(), ...(v.group ? {group:v.group} : {}), name:v.name, owner:v.owner, note:v.note, cells:{}})); },
+    v => it.functions.push({id:uid(), ...(v.group ? {group:v.group} : {}), name:v.name, owner:v.owner, ...(v.release ? {release:v.release} : {}), note:v.note, cells:{}})); },
   editFn: el => { const {it, fn} = find(el.dataset.item, el.dataset.fn); formDialog('機能を編集', [
       {name:'group', label:'親機能（任意。同じ親機能の機能はまとめて表示）', value:fn.group, ph:'例: 受注登録', options:fnGroups(it)},
       {name:'name', label:'機能名', required:true, value:fn.name}, {name:'owner', label:'担当', value:fn.owner},
+      {name:'release', label:'リリース予定日（任意）', type:'date', value:fn.release},
       {name:'note', label:'備考', multiline:true, value:fn.note}],
-    v => { const {group, ...rest} = v; Object.assign(fn, rest); if (group) fn.group = group; else delete fn.group; }); },
+    v => { const {group, release, ...rest} = v; Object.assign(fn, rest);
+      if (group) fn.group = group; else delete fn.group;
+      if (DATE_RE.test(release)) fn.release = release; else delete fn.release; }); },
   delFn: async el => { const itemId = el.dataset.item, fnId = el.dataset.fn, name = find(itemId, fnId).fn?.name;
     if (!(await askConfirm(`機能「${name}」と、その記録を削除します。よろしいですか？（Ctrl+Z で戻せます）`, {ok:'削除する', danger:true}))) return;
     const {it, fn} = find(itemId, fnId); if (!fn) return;

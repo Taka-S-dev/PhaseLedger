@@ -7,22 +7,26 @@ const GRID_BASE = [
   ['circulate','回覧',125], ['approve','検認',125], ['due','予定日',125],
   ['owner','担当',130], ['ticket','Redmine',140], ['note','備考',260], ['updated','更新日',130], ['links','リンク',200], ['files','添付',120],
   // 親機能は使う人だけが出せばよいので、ふだんは隠しておく（機能の列には親機能の名前を添えて出す）
-  ['fngroup','親機能',140]
+  ['fngroup','親機能',140],
+  // リリース予定日は機能に1つ。同じ機能の行には同じ日付が出る
+  ['release','リリース予定',125]
 ];
 // 品質の数字の列は設定で決まるので、描くたびに作り直す（キーは m:項目のid）
 const GRID_TAIL = [['quality','品質',260]];
 // 左に固定する列の数（詳細・開発アイテム・機能・工程）
 const GRID_FROZEN = 4;
 let GRID_COLS = [...GRID_BASE, ...GRID_TAIL];
-const GRID_DATES = new Set(['review','minutes','circulate','approve','due']);
+const GRID_DATES = new Set(['review','minutes','circulate','approve','due','release']);
+// 手順の日付の列（予定日とリリース予定日は手順ではない）
+const gridIsStep = k => GRID_DATES.has(k) && k !== 'due' && k !== 'release';
 const GRID_READONLY = new Set(['status','updated','links','files','quality','detail']);
 const gridMetric = k => typeof k === 'string' && k.startsWith('m:') ? qInput(k.slice(2)) : null;
 // 品質の数字の列が、この行の工程で使うものか（ほかの列は常に使う）
 const gridUsable = (k, ph) => !String(k).startsWith('m:') || (!!gridMetric(k) && qApplies(gridMetric(k), ph.name));
-const gridFnLevel = k => k === 'fn' || k === 'fngroup' || gridMetric(k)?.scope === 'function';
+const gridFnLevel = k => k === 'fn' || k === 'fngroup' || k === 'release' || gridMetric(k)?.scope === 'function';
 const grid = {rows:[], selected:null, anchor:null, editor:null, widths:{}, draft:{}};
 const GRID_REQUIRED=new Set(['item','fn','phase','status','detail']);
-const GRID_DEFAULT_HIDDEN=['tags','due','owner','ticket','note','updated','quality','fngroup'];
+const GRID_DEFAULT_HIDDEN=['tags','due','owner','ticket','note','updated','quality','fngroup','release'];
 grid.hidden=new Set(GRID_DEFAULT_HIDDEN);grid.history=[];
 try{const saved=JSON.parse(localStorage.getItem('phaseledger.grid.hidden'));if(Array.isArray(saved))grid.hidden=new Set(saved.filter(k=>typeof k==='string'&&!GRID_REQUIRED.has(k)));}catch{}
 // 品質の数字の列は、初めて出てきたときは隠しておく（「表示列」で出す）
@@ -30,7 +34,7 @@ try{grid.seen=new Set(JSON.parse(localStorage.getItem('phaseledger.grid.seen'))|
 function gridColumns(){
   const cols=[...GRID_BASE,...qInputs().map(d=>[`m:${d.id}`,d.scope==='function'?`${d.label}（機能）`:d.label,100]),...GRID_TAIL];
   let fresh=false;
-  for(const [k] of cols)if((k.startsWith('m:')||k==='fngroup')&&!grid.seen.has(k)){grid.seen.add(k);grid.hidden.add(k);fresh=true;}
+  for(const [k] of cols)if((k.startsWith('m:')||k==='fngroup'||k==='release')&&!grid.seen.has(k)){grid.seen.add(k);grid.hidden.add(k);fresh=true;}
   if(fresh){gridRememberColumns();try{localStorage.setItem('phaseledger.grid.seen',JSON.stringify([...grid.seen]));}catch{}}
   return cols;
 }
@@ -54,6 +58,7 @@ function gridValue(r, k){
   if (k === 'tags') return (r.it.tags || []).join(', ');
   if (k === 'fn') return r.fn.name;
   if (k === 'fngroup') return r.fn.group || '';
+  if (k === 'release') return r.fn.release || '';
   if (k === 'phase') return r.ph.name;
   if (k === 'status') return status(getCell(r.fn, r.ph.id)).label;
   if (k === 'links') return cellLinks(getCell(r.fn, r.ph.id)).map(linkText).join(', ');
@@ -62,7 +67,7 @@ function gridValue(r, k){
   const md = gridMetric(k);
   if (md){ if (!qApplies(md, r.ph.name)) return ''; const v = qValue(r.fn, getCell(r.fn, r.ph.id), md.id); return v == null ? '' : String(v); }
   const c = getCell(r.fn, r.ph.id);
-  return GRID_DATES.has(k) && k !== 'due' ? c.steps[k] || '' : c[k] || '';
+  return gridIsStep(k) ? c.steps[k] || '' : c[k] || '';
 }
 function gridResolve(r){
   const {it, fn} = find(r.it.id, r.fn.id);
@@ -91,12 +96,13 @@ function gridSet(r,k,v){
   if (k === 'item') r.it.name = v;
   else if (k === 'fn') r.fn.name = v;
   else if (k === 'fngroup'){ if (v) r.fn.group = v; else delete r.fn.group; }
+  else if (k === 'release'){ if (v) r.fn.release = v; else delete r.fn.release; }
   else if (k === 'phase') r.ph.name = v;
   else if (k === 'tags') r.it.tags = [...new Set(v.split(',').map(t=>t.trim()).filter(Boolean))];
   else if (gridMetric(k)) qStore(r.fn, r.ph.id, k.slice(2), v === '' ? null : Number(v));
   else {
     const c = cellForEdit(r.fn,r.ph.id);
-    if (GRID_DATES.has(k) && k !== 'due') c.steps[k] = v; else c[k] = v;
+    if (gridIsStep(k)) c.steps[k] = v; else c[k] = v;
     touch(c);
   }
 }
@@ -119,11 +125,11 @@ function gridView(R){
     const rowClass=[ri&&newItem?'item-start':ri&&newFn?'fn-start':'',band?'band':''].filter(Boolean).join(' ');
     return `<tr class="${rowClass}">${GRID_COLS.map(([k,l],ci)=>{
     let v = gridValue(r,k), content = esc(v);
-    const repeat=(k==='item'&&!newItem)||((k==='fn'||k==='fngroup')&&!newFn);
+    const repeat=(k==='item'&&!newItem)||((k==='fn'||k==='fngroup'||k==='release')&&!newFn);
     if(k==='fn'&&r.fn.group)content=`<span class="fn-parent">${esc(r.fn.group)} ›</span> ${content}`;
-    const skipped=GRID_DATES.has(k)&&k!=='due'&&stepSkipped(getCell(r.fn,r.ph.id),k);
+    const skipped=gridIsStep(k)&&stepSkipped(getCell(r.fn,r.ph.id),k);
     if(skipped){v='省略';content='<span class="skipped-label">省略</span>';}
-    else if(GRID_DATES.has(k)&&k!=='due'&&stepCount(getCell(r.fn,r.ph.id),k)>1)content+=`<span class="rcount" title="${esc(stepAllText(getCell(r.fn,r.ph.id),k))}">${stepCount(getCell(r.fn,r.ph.id),k)}回</span>`;
+    else if(gridIsStep(k)&&stepCount(getCell(r.fn,r.ph.id),k)>1)content+=`<span class="rcount" title="${esc(stepAllText(getCell(r.fn,r.ph.id),k))}">${stepCount(getCell(r.fn,r.ph.id),k)}回</span>`;
     if (k === 'owner' && !v) content = `<span class="muted">${esc(ownerOf(r.it,r.fn,getCell(r.fn,r.ph.id)))}</span>`;
     if (k === 'status') content = `<span class="badge st-${status(getCell(r.fn,r.ph.id)).code}">${content}</span>`;
     if (k === 'links') content = linkChips(r.it,r.fn,r.ph,getCell(r.fn,r.ph.id));
@@ -306,7 +312,6 @@ function gridParseTSV(text){
   rows.at(-1).push(value);if(rows.length>1&&rows.at(-1).length===1&&rows.at(-1)[0]==='')rows.pop();
   return rows;
 }
-const gridIsStep=k=>GRID_DATES.has(k)&&k!=='due';
 const gridIsSkipMark=(k,value)=>gridIsStep(k)&&String(value).trim()==='省略';
 // Map one pasted line onto the visible columns, starting at column c.
 function gridLineCols(line,c){
@@ -438,7 +443,7 @@ function gridUndo(){
   }catch(e){toast(e.message);}
 }
 function gridCheckRequired(r,k){
-  if(GRID_DATES.has(k)&&k!=='due'&&stepSkipped(getCell(r.fn,r.ph.id),k))throw new Error('省略中の手順には日付を入力できません。「詳細」で省略を解除してください。');
+  if(gridIsStep(k)&&stepSkipped(getCell(r.fn,r.ph.id),k))throw new Error('省略中の手順には日付を入力できません。「詳細」で省略を解除してください。');
 }
 
 document.addEventListener('pointerdown',e=>{
@@ -523,7 +528,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-grid-undo]')){undoLatest();return;}
   const preset=e.target.dataset.gridPreset;if(!preset)return;
-  const keep={input:null,owner:['owner','due','ticket'],quality:[...GRID_COLS.map(c=>c[0]).filter(k=>k.startsWith('m:')),'quality']}[preset];
+  const keep={input:null,owner:['owner','due','release','ticket'],quality:[...GRID_COLS.map(c=>c[0]).filter(k=>k.startsWith('m:')),'quality']}[preset];
   grid.hidden=new Set(preset==='input'?GRID_DEFAULT_HIDDEN:keep?GRID_COLS.map(c=>c[0]).filter(k=>!GRID_REQUIRED.has(k)&&!keep.includes(k)):[]);
   gridRememberColumns();gridRefresh();
 });

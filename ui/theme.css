@@ -275,6 +275,11 @@ body.archive-view #fItem,body.archive-view #filterMore,body.archive-view #clearF
 .matrix tr.fgroup .fgroup-name::before{content:'▸ ';color:var(--muted)}
 .matrix tr.fgroup .muted{font-weight:400;font-size:11.5px}
 .matrix tr.in-group th.fname{padding-left:22px}
+/* 機能のリリース予定日（機能名のすぐ後ろ）。近いときは強め、過ぎて終わっていなければ赤、すべて完了なら控えめに */
+.rel-mark{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--line);border-radius:9px;font-size:11px;font-weight:600;line-height:1.6;color:var(--muted);white-space:nowrap;vertical-align:1px}
+.rel-mark.soon{border-color:var(--accent);color:var(--accent)}
+.rel-mark.late{border-color:var(--over);color:var(--over);background:var(--over-bg)}
+.rel-mark.done{font-weight:400;opacity:.75}
 /* 入力欄の下に出す候補（ダイアログの中） */
 .suggest-wrap{position:relative;display:block}
 .suggest-wrap>input{width:100%;box-sizing:border-box}
@@ -319,6 +324,13 @@ button.tl-track:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)
 .tl-dot{position:absolute;top:50%;width:15px;height:15px;margin:-7.5px 0 0 -7.5px;border-radius:50%;background:var(--sc);color:var(--panel);font-style:normal;font-size:9px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px var(--panel);z-index:2}
 .tl-due{position:absolute;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;transform:rotate(45deg);border:2px solid var(--ink);background:var(--panel);z-index:2}
 .tl-due.late{border-color:var(--over);background:var(--over)}
+/* 機能のリリース予定日：行の高さいっぱいの旗竿と、右向きの小さな旗 */
+.tl-rel{position:absolute;top:2px;bottom:2px;width:2px;margin-left:-1px;background:var(--accent);z-index:2}
+.tl-rel::after{content:'';position:absolute;top:0;left:2px;border-left:9px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent}
+.tl-rel.late{background:var(--over)}.tl-rel.late::after{border-left-color:var(--over)}
+.tl-rel.done{background:var(--done)}.tl-rel.done::after{border-left-color:var(--done)}
+.tl-rel-sample{display:inline-block;position:relative;width:2px;height:12px;margin-right:8px;background:var(--accent)}
+.tl-rel-sample::after{content:'';position:absolute;top:0;left:2px;border-left:7px solid var(--accent);border-top:4px solid transparent;border-bottom:4px solid transparent}
 .tl-legend{display:flex;gap:18px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
 .tl-legend span{display:inline-flex;align-items:center;gap:6px}
 .tl-bar-sample{display:inline-block;width:26px;height:8px;border-radius:4px;background:color-mix(in srgb,var(--done) 55%,transparent)}
@@ -353,6 +365,9 @@ button.tl-track:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)
 .cal-sample{--sc:var(--done)}
 .cal-due{flex:none;display:inline-block;width:8px;height:8px;margin:0 3px;transform:rotate(45deg);border:2px solid var(--ink);background:var(--panel)}
 .cal-due.late{border-color:var(--over);background:var(--over)}
+.cal-rel{flex:none;display:inline-block;position:relative;width:2px;height:11px;margin:0 7px 0 3px;background:var(--sc,var(--accent))}
+.cal-rel::after{content:'';position:absolute;top:0;left:2px;border-left:7px solid var(--sc,var(--accent));border-top:4px solid transparent;border-bottom:4px solid transparent}
+.tl-legend .cal-rel{--sc:var(--accent)}
 .cal-more{font-size:11px;padding:0 4px;align-self:flex-start}
 @media (max-width:900px){.cal-day{min-height:80px}.cal-ev small{display:none}}
 /* 最終更新（詳細パネルの下） */

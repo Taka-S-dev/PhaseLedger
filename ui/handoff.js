@@ -23,7 +23,11 @@ function handoffStatus(){
     const archived = it.archived || null;
     items.push({id:it.id, name:it.name, owner:it.owner || null, tags:it.tags || [], archived,
       phases:it.phases.map(p => ({id:p.id, name:p.name})),
-      functions:fnsInOrder(it).map(fn => ({id:fn.id, parent:fn.group || null, name:fn.name, owner:fn.owner || null, note:fn.note || null, metrics:qFunctionMetrics(fn)}))});
+      functions:fnsInOrder(it).map(fn => {
+        const rs = releaseState(it, fn);
+        return {id:fn.id, parent:fn.group || null, name:fn.name, owner:fn.owner || null, note:fn.note || null,
+          release:rs ? {date:rs.date, done:rs.done, late:!archived && rs.late} : null, metrics:qFunctionMetrics(fn)};
+      })});
     for (const fn of fnsInOrder(it)) for (const ph of it.phases){
       const c = getCell(fn, ph.id), st = status(c);
       if (!archived){
@@ -31,7 +35,7 @@ function handoffStatus(){
         if (!c.na) for (const s of requiredSteps(c)){ stepsRequired++; if (c.steps[s.k]) stepsDone++; }
       }
       records.push({
-        itemId:it.id, item:it.name, archived:!!archived, functionId:fn.id, parent:fn.group || null, function:fn.name, phaseId:ph.id, phase:ph.name,
+        itemId:it.id, item:it.name, archived:!!archived, functionId:fn.id, parent:fn.group || null, function:fn.name, release:fn.release || null, phaseId:ph.id, phase:ph.name,
         status:{code:st.code, label:st.label, ageDays:st.age ?? null, attention:!archived && st.code in ATTN},
         owner:ownerOf(it, fn, c) || null, ownerSource:ownerSource(it, fn, c),
         due:c.due || null, tickets:ticketList(c.ticket), note:c.note || null, na:!!c.na,
@@ -231,7 +235,8 @@ function hoApplyOp(data, op){
       if (!name) throw new Error('name を指定してください');
       const parent = hoText(op.parent, 'parent', 100);
       if (it.functions.some(f => f.name === name && (f.group || '') === parent)) throw new Error(`機能「${parent ? parent + ' / ' : ''}${name}」は「${it.name}」にすでにあります`);
-      const fn = {id:uid(), ...(parent ? {group:parent} : {}), name, owner:hoText(op.owner, 'owner', 100), note:hoText(op.note, 'note'), cells:{}};
+      if (op.release != null && op.release !== '' && !hoDate(op.release)) throw new Error('release は YYYY-MM-DD で指定してください');
+      const fn = {id:uid(), ...(parent ? {group:parent} : {}), name, owner:hoText(op.owner, 'owner', 100), ...(op.release ? {release:op.release} : {}), note:hoText(op.note, 'note'), cells:{}};
       it.functions.push(fn);
       note(it.name, 'function', null, {id:fn.id, name, parent:parent || null});
       break;
@@ -243,6 +248,13 @@ function hoApplyOp(data, op){
         const v = hoText(op.newParent, 'newParent', 100), before = fn.group || null;
         if (v) fn.group = v; else delete fn.group;
         note(`${it.name} / ${fn.name}`, 'parent', before, v || null);
+      }
+      // リリース予定日。null か空で消す
+      if (op.release !== undefined){
+        if (op.release !== null && op.release !== '' && !hoDate(op.release)) throw new Error('release は YYYY-MM-DD か null で指定してください');
+        const before = fn.release || null;
+        if (op.release) fn.release = op.release; else delete fn.release;
+        note(`${it.name} / ${fn.name}`, 'release', before, op.release || null);
       }
       for (const k of ['name', 'owner', 'note']){
         if (op[k] === undefined) continue;

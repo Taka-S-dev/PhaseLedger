@@ -388,6 +388,34 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    const docC=new DOMParser().parseFromString(snapshotHtml(),'text/html');check(!docC.querySelector('button')&&docC.querySelector('.cal-grid')&&!docC.querySelector('.cal-nav'),'the calendar can be saved as HTML');
    timeline.mode='gantt';
    timeline.range='8';timeline.level='row';timeline.onlyDated=true;ui.tab='matrix';render();}
+  {// 機能のリリース予定日：編集のダイアログ、工程マップ、一覧、日程、カレンダー、状況ファイル、依頼
+   state=sample();const rlIt=state.items[0],rlFn=rlIt.functions[0],past=fmt(tlAdd(today(),-3)),soon=fmt(tlAdd(today(),5));
+   ui.tab='matrix';render();actions.editFn({dataset:{item:rlIt.id,fn:rlFn.id}});const rd=$('#dlg');
+   check(rd.querySelector('input[name=release]')?.type==='date','the function dialog asks for a release date');
+   rd.querySelector('input[name=release]').value=past;rd.returnValue='ok';const rdH=rd.onclose;rd.onclose=null;rd.close();rdH();
+   check(find(rlIt.id,rlFn.id).fn.release===past,'the release date is stored on the function');
+   const done=rlIt.phases.every(ph=>['done','na'].includes(status(getCell(rlFn,ph.id)).code));
+   const mk=document.querySelector('#view .rel-mark');check(mk&&mk.textContent.includes(short(past))&&mk.classList.contains(done?'done':'late'),'the process map shows the release date and whether it is late');
+   rlFn.release=soon;render();if(!done)check(document.querySelector('#view .rel-mark.soon'),'a release date coming soon stands out');
+   check(gridValue({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release')===soon&&gridFnLevel('release'),'the list shows the release date for every row of the function');
+   gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release',gridNormalize('release','2027/1/15'));check(rlFn.release==='2027-01-15','the list edits the release date');
+   gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release','');check(rlFn.release===undefined,'clearing the cell removes the release date');
+   rlFn.release=fmt(today());ui.tab='timeline';timeline.mode='gantt';timeline.range='8';timeline.level='row';render();
+   check(document.querySelectorAll('#view .tl-rel').length===1,'the schedule flags the release date once, on the function');
+   timeline.level='fn';render();check(document.querySelectorAll('#view .tl-rel').length===1,'the per-function schedule flags it too');
+   timeline.mode='calendar';timeline.month='';render();const rc=document.querySelector('#view .cal-day.today .cal-ev.rel');check(rc&&rc.textContent.includes(rlFn.name),'the calendar shows the release date');
+   timeline.mode='gantt';timeline.level='row';ui.tab='matrix';render();
+   const rs=handoffStatus(),rf=rs.items.find(i=>i.id===rlIt.id).functions.find(f=>f.id===rlFn.id);
+   check(rf.release&&rf.release.date===rlFn.release&&rs.records.find(r=>r.functionId===rlFn.id).release===rlFn.release,'the status file carries the release date');
+   const rq=ops=>JSON.stringify({format:'phaseledger-request',version:1,ops:ops});
+   let rh=handoffApply(rq([{op:'updateFunction',itemId:rlIt.id,functionId:rlFn.id,release:'2027-02-01'}]));
+   check(rh.result.ok&&rh.next.items[0].functions[0].release==='2027-02-01','a request sets the release date');
+   check(!handoffApply(rq([{op:'updateFunction',itemId:rlIt.id,functionId:rlFn.id,release:'2027/02/01'}])).result.ok,'a bad release date is refused');
+   rh=handoffApply(rq([{op:'updateFunction',itemId:rlIt.id,functionId:rlFn.id,release:null}]));check(rh.result.ok&&rh.next.items[0].functions[0].release===undefined,'a request clears the release date');
+   rh=handoffApply(rq([{op:'addFunction',itemId:rlIt.id,name:'リリース付き',release:'2027-03-01'}]));check(rh.result.ok&&rh.next.items[0].functions.at(-1).release==='2027-03-01','a new function can come with a release date');
+   const bad=JSON.parse(JSON.stringify(strip(state)));bad.items[0].functions[0].release='来月';let refused=false;try{validate(bad);}catch{refused=true;}check(refused,'a malformed release date is not loaded');
+   check(exportCsvText().split('\r\n')[0].includes('リリース予定日'),'the CSV has the release date');
+   state=sample();render();}
   {// 表示中の画面をHTMLで保存：見るだけの静的なファイルにする
    for(const tab of ['matrix','list','todo','analysis']){ui.tab=tab;render();
      const html=snapshotHtml(),doc=new DOMParser().parseFromString(html,'text/html');

@@ -86,7 +86,7 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 ```json
 {
   "itemId": "i1", "item": "ITEM-101 受注管理の刷新",
-  "functionId": "f1", "parent": null, "function": "受注登録",
+  "functionId": "f1", "parent": null, "function": "受注登録", "release": "2027-01-15",
   "phaseId": "p2", "phase": "内部設計",
   "status": {"code": "stale", "label": "検認待ち（15日）", "ageDays": 15, "attention": true},
   "owner": "佐藤", "ownerSource": "function",
@@ -226,6 +226,8 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 名前は、前後の空白を除いて完全に一致するものを探します。同じ名前が2つ以上あるときは失敗するので、id で指定してください。
 
 機能には、親機能（もう1段上のまとまり。例：親機能「受注登録」の下に機能「画面編」「バッチ編」）を付けられます。親機能が違えば同じ名前の機能があってよいので、機能を名前で指すときは `parent`（親機能の名前）を添えると絞り込めます。状況ファイルの `items[].functions[].parent` と `records[].parent` に親機能の名前が入ります（なければ `null`）。
+
+機能には、リリース予定日を1つ付けられます（`addFunction`・`updateFunction` の `release`）。状況ファイルでは `records[].release` にその日付（なければ `null`）、`items[].functions[].release` に `{"date": "2027-01-15", "done": false, "late": false}` が入ります。`done` はその機能のすべての工程が完了（対象外を除く）していること、`late` はリリース予定日を過ぎても終わっていない工程があることです（アーカイブした開発アイテムでは常に `false`）。なければ `null` です。
 id と名前は、状況ファイルの `items` と `records` にあります。
 
 手順（`step`）は `review` / `minutes` / `circulate` / `approve` か、`レビュー` / `議事録` / `回覧` / `検認` で指定します。
@@ -245,8 +247,8 @@ id と名前は、状況ファイルの `items` と `records` にあります。
 | `removeLink` | 行、`target` | リンクを外す |
 | `addItem` | `name`、`owner`・`tags`（任意） | 開発アイテムを足す。工程は設定のひな形になる |
 | `setArchived` | 開発アイテム、`archived`（true/false） | 開発アイテムをアーカイブする・普段の画面に戻す |
-| `addFunction` | 開発アイテム、`name`、`parent`・`owner`・`note`（任意） | 機能を足す。`parent` は親機能の名前。同じ親機能に同じ名前があれば失敗する |
-| `updateFunction` | 開発アイテム・機能、`name`・`owner`・`note`・`newParent`（変えるものだけ） | 機能の名前・担当・備考・親機能を変える。`newParent` が空か `null` なら親機能を外す |
+| `addFunction` | 開発アイテム、`name`、`parent`・`owner`・`note`・`release`（任意） | 機能を足す。`parent` は親機能の名前、`release` はリリース予定日（YYYY-MM-DD）。同じ親機能に同じ名前があれば失敗する |
+| `updateFunction` | 開発アイテム・機能、`name`・`owner`・`note`・`newParent`・`release`（変えるものだけ） | 機能の名前・担当・備考・親機能・リリース予定日を変える。`newParent` が空か `null` なら親機能を外す。`release` は YYYY-MM-DD、`null` か空ならリリース予定日を消す |
 
 添付ファイルは、依頼では足せません。人が画面で添付してください（エビデンスとして、誰がいつ入れたかを残すため）。
 
