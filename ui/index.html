@@ -212,7 +212,7 @@ dialog .dbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
       <button data-act="exportJson" title="データをJSONファイルに保存">JSON保存</button>
       <button data-act="importJson">JSON読込</button><input type="file" id="fileImport" accept=".json,application/json" hidden>
       <button data-act="exportCsv" title="一覧をExcelで開けるCSVに出力">CSV出力</button>
-      <button data-act="openHistory" title="ほかのプログラムからの依頼で、いつ・何が・何をもとに変わったかを見る">依頼の反映履歴</button>
+      <button data-act="openHistory" title="AIエージェントや自作のスクリプトが、いつ・何をもとに・何を変えたかを見る">ほかのプログラムが入れた変更</button>
       <button data-act="exportSnapshot" title="いま表示している画面を、ブラウザで開ける1つのHTMLファイルに保存する（アプリを使わない人に見せる・印刷してPDFにする用）">表示中の画面をHTMLで保存</button>
       </div></details>
     </div>
@@ -1312,7 +1312,7 @@ function touch(c){
 function lastChangeText(c){
   const lc = c.lastChange;
   if (!lc) return '';
-  return lc.via === 'request' ? `依頼で更新${lc.by ? `（${lc.by}）` : ''}` : `画面で更新${lc.by ? `（${lc.by}）` : ''}`;
+  return lc.via === 'request' ? `ほかのプログラムが更新${lc.by ? `（${lc.by}）` : ''}` : `画面で更新${lc.by ? `（${lc.by}）` : ''}`;
 }
 const sharedWarn = () => sync.mode !== 'off' ? `\nデータファイル「${sync.name}」につないでいるため、チーム全員のデータが変わります。\n` : '';
 function movePhase(id, dir){

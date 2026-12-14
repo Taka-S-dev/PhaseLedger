@@ -338,7 +338,8 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    check(qThreshold('constructor','testDensity')===null&&qThreshold('__proto__','x')===null,'thresholds are looked up only among their own entries');
    let badP=false;try{const x=JSON.parse(JSON.stringify(state));x.items[0].phases[0].name='constructor';validate(x);}catch{badP=true;}check(badP,'a process may not be named after an Object built-in');
    check(!ID_RE.test('__proto__')&&!ID_RE.test('constructor')&&ID_RE.test('abc_1'),'ids may not be Object built-in names');}
-  {// 最終更新：誰が・どこから。依頼の反映履歴
+  {// 最終更新：誰が・どこから。ほかのプログラムが入れた変更の記録
+   check(historyEmpty().includes('まだ、ほかのプログラムが入れた変更はありません')&&historyEmpty().includes('画面で人が入れた変更は出ません'),'the empty change record says what it is for');
    const lr=rows()[0];ui.open={item:lr.it.id,fn:lr.fn.id,ph:lr.ph.id};render();
    const nb=document.querySelector('#drawer [data-f=note]');nb.value='画面のメモ';nb.dispatchEvent(new Event('change',{bubbles:true}));
    check(getCell(lr.fn,lr.ph.id).lastChange?.via==='screen'&&document.querySelector('#drawer .dfoot').textContent.includes('画面で更新'),'a change on screen is recorded as such');
@@ -346,7 +347,7 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    check(rq.result.ok&&rq.result.source.endsWith('DR.md')&&rq.result.changes[0].functionId===lr.fn.id&&rq.result.changes[0].phaseId===lr.ph.id,'a request result keeps its source and the ids of the changed row');
    state=rq.next;render();const lc=getCell(find(lr.it.id,lr.fn.id).fn,lr.ph.id).lastChange;
    check(lc.via==='request'&&lc.by==='議事録の取り込み'&&lc.source.endsWith('DR.md')&&lc.request==='dr.json','the row remembers which request and source changed it');
-   check(document.querySelector('#drawer .dfoot').textContent.includes('依頼で更新')&&document.querySelector('#drawer .dfoot .lc-source').textContent.includes('2026-12-10_DR.md'),'the details show the request and the minutes file');
+   check(document.querySelector('#drawer .dfoot').textContent.includes('ほかのプログラムが更新')&&document.querySelector('#drawer .dfoot .lc-source').textContent.includes('2026-12-10_DR.md'),'the details show the request and the minutes file');
    check(handoffStatus().records.find(r=>r.functionId===lr.fn.id&&r.phaseId===lr.ph.id).lastChange.via==='request','status carries the last change');
    check(HO_TOUCH===null&&(()=>{const c=cellForEdit(lr.fn,lr.ph.id);touch(c);return c.lastChange.via==='screen';})(),'requests do not leak into later screen edits');
    const bad=handoffApply(JSON.stringify({format:'phaseledger-request',version:1,source:'x'.repeat(600),ops:[{op:'setField',itemId:lr.it.id,functionId:lr.fn.id,phaseId:lr.ph.id,field:'due',value:'2026-12-25'}]}));check(!bad.result.ok,'an overlong source is refused');

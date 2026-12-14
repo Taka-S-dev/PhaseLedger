@@ -382,7 +382,7 @@ async function handoffInbox(){
         result.saved = !isDirty();
         result.savedAt = state.savedAt;
         if (!result.saved) result.note = 'データファイルへの書き込みを待っています。アプリが保存を続けます';
-        toast(`ほかのプログラムからの依頼「${req.name}」を反映しました（${result.changes.length}件）`);
+        toast(`ほかのプログラムが変更を入れました（${result.changes.length}件${result.by ? `・${result.by}` : ''}）`);
       } else {
         result.saved = false;
         result.savedAt = state.savedAt || null;

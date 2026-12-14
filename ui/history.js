@@ -14,7 +14,7 @@ function lastChangeFoot(c){
   const who = lc.by ? `（${esc(lc.by)}）` : '';
   if (lc.via !== 'request') return `<span>最終更新 ${date}・画面で更新${who}</span>`;
   const src = lc.source ? `<span class="lc-source" title="${esc(lc.source)}">もと：${esc(historySourceName(lc.source))}</span>` : '';
-  return `<span>最終更新 ${date}・<b class="lc-req">依頼で更新</b>${who}</span>${src}${APP ? '<button type="button" class="linkbtn" data-history-cell>この行の反映履歴</button>' : ''}`;
+  return `<span>最終更新 ${date}・<b class="lc-req">ほかのプログラムが更新</b>${who}</span>${src}${APP ? '<button type="button" class="linkbtn" data-history-cell>この行の変更の記録</button>' : ''}`;
 }
 // 長いパスは、ファイル名だけを見せる（全体は title に）
 const historySourceName = s => String(s).split(/[\\/]/).filter(Boolean).at(-1) || String(s);
@@ -76,9 +76,9 @@ function historyBody(){
   else if (!HISTORY.showAll) list = list.filter(r => r.ok && !r.dryRun && r.changes?.length);
   const hidden = f ? 0 : HISTORY.entries.length - list.length;
   const top = f
-    ? `<div class="hist-filter">「${esc(f.label)}」を変えた依頼だけ <button type="button" class="linkbtn" data-history-clear>すべての依頼を見る</button></div>`
-    : `<label class="hist-all"><input type="checkbox" data-history-all ${HISTORY.showAll ? 'checked' : ''}> 失敗・確かめのみ・変更なしの依頼も出す${hidden && !HISTORY.showAll ? `<span class="muted">（${hidden}件）</span>` : ''}</label>`;
-  if (!list.length) return top + `<p class="muted hist-empty">${f ? 'この行を変えた依頼はありません。' : 'まだ反映した依頼はありません。'}</p>`;
+    ? `<div class="hist-filter">「${esc(f.label)}」の変更だけ <button type="button" class="linkbtn" data-history-clear>すべて見る</button></div>`
+    : `<label class="hist-all"><input type="checkbox" data-history-all ${HISTORY.showAll ? 'checked' : ''}> 入らなかったもの（失敗・試しただけ・変更なし）も出す${hidden && !HISTORY.showAll ? `<span class="muted">（${hidden}件）</span>` : ''}</label>`;
+  if (!list.length) return top + (f ? '<p class="muted hist-empty">この行を変えたものはありません。</p>' : historyEmpty());
   return top + list.map((r, ri) => {
     const [cls, label] = historyKind(r);
     const changes = (r.changes || []).filter(c => !f || (c.functionId === f.fn && c.phaseId === f.ph));
@@ -94,7 +94,7 @@ function historyBody(){
       <header><span class="hist-kind ${cls}">${label}</span><span class="hist-when">${esc(historyWhen(r))}</span>
         ${r.by ? `<span class="hist-by">${esc(r.by)}</span>` : ''}
         ${r.source ? `<span class="hist-src" title="${esc(r.source)}">もと：${esc(historySourceName(r.source))}</span>` : ''}
-        <span class="muted hist-req" title="依頼ファイル">${esc(r.request || r.file)}</span>
+        <span class="muted hist-req" title="ほかのプログラムが置いたファイル">${esc(r.request || r.file)}</span>
         ${changes.length ? `<span class="muted">${changes.length}件</span>` : ''}</header>
       ${rowsHtml ? `<table class="hist-changes"><tbody>${rowsHtml}</tbody></table>` : ''}
       ${errs ? `<ul class="hist-errors">${errs}</ul>` : ''}
@@ -111,10 +111,16 @@ function historyDialog(){
   }
   return d;
 }
+// まだ記録がないときは、何の画面か、どうすれば記録が出るかを書く
+function historyEmpty(){
+  return `<div class="hist-empty"><p>まだ、ほかのプログラムが入れた変更はありません。</p>
+    <p class="muted">AIエージェントや自作のスクリプトが、このアプリのデータに変更を入れると、いつ・誰が・何をもとに・どこを変えたかがここに並びます。画面で人が入れた変更は出ません。</p>
+    ${HANDOFF.guidePath ? `<p class="muted">エージェントには「${esc(HANDOFF.guidePath)} を読んで、その決まりに従って〜して」と頼みます。やり方はこのファイルに書いてあります。</p>` : ''}</div>`;
+}
 function historyRender(){
   const d = historyDialog();
-  d.innerHTML = `<div class="hd-head"><h2 id="historyTitle">依頼の反映履歴</h2>
-      <span class="muted">ほかのプログラムからの依頼で変わったもの（新しい順・${HISTORY_LIMIT}件まで）</span>
+  d.innerHTML = `<div class="hd-head"><h2 id="historyTitle">ほかのプログラムが入れた変更</h2>
+      <span class="muted">AIエージェントや自作のスクリプトが入れた変更の記録（新しい順・${HISTORY_LIMIT}件まで）</span>
       <button type="button" class="hd-reload" data-history-reload title="読み直す">読み直す</button>
       <button type="button" class="hd-x" data-history-close aria-label="閉じる">✕</button></div>
     <div class="hd-body">${historyBody()}</div>`;
