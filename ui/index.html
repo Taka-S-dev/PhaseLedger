@@ -253,6 +253,7 @@ dialog .dbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 <script src="archive.js"></script>
 <script src="picker.js"></script>
 <script src="timeline.js"></script>
+<script src="holidays.js"></script>
 <script src="snapshot.js"></script>
 <script src="history.js"></script>
 <script src="rounds.js"></script>
@@ -348,6 +349,7 @@ function validate(obj){
   if (hasForbiddenKey(obj)) bad('使えないキー');
   const s = obj.settings;
   if (!Number.isInteger(s.staleDays) || s.staleDays < 1 || s.staleDays > 365) bad('滞留日数');
+  if (!holidayValid(s)) bad('休日');
   str(s.redmineUrl, 'RedmineのURL');
   if (s.redmineUrl && !safeUrl(s.redmineUrl)) bad('RedmineのURLは http か https のみ');
   str(obj.savedAt, '保存日時');
@@ -474,7 +476,7 @@ function syncNow(){
 
 async function syncOnce(){
   // ダイアログの入力中は、開いた時点のデータを書き換えないように待つ（閉じたら同期し直す）
-  if ($('#dlg').open || $('#settingsDlg').open || $('#askDlg')?.open) return;
+  if ($('#dlg').open || $('#settingsDlg').open || $('#askDlg')?.open || $('#holDlg')?.open) return;
   let text;
   try { text = await readShared(); }
   catch(e) { return fail(e); }
@@ -850,7 +852,7 @@ function render(){
   const gated = !SYNC_SUPPORTED || ['init', 'off', 'need'].includes(sync.mode);
   document.body.classList.toggle('gated', gated);
   if (gated){ ui.open = null; renderDrawer(); $('#view').innerHTML = viewGate(); return; }
-  renderTabs(); renderFilters(); renderView(); renderDrawer(); renderSettings();
+  renderTabs(); renderFilters(); renderView(); renderDrawer(); renderSettings(); renderHolidays();
   gridRestore(gridMark);
   workspaceAfterRender();
 }
@@ -962,17 +964,21 @@ function releaseState(it, fn){
   if (!fn.release) return null;
   const done = it.phases.every(ph => ['done', 'na'].includes(status(getCell(fn, ph.id)).code));
   const left = Math.round((new Date(fn.release + 'T00:00:00') - today()) / 86400000);
-  return {date: fn.release, done, late: !done && left < 0, soon: !done && left >= 0 && left <= 14, left};
+  // 休みを決めていれば、残りは営業日で数え、近いとみなすのも10営業日以内にする
+  const byWork = usesWorkdays(), work = left > 0 ? workdaysUntil(fn.release) : 0;
+  const soon = !done && left >= 0 && (byWork ? work <= 10 : left <= 14);
+  return {date: fn.release, done, late: !done && left < 0, soon, left, work, byWork};
 }
 function releaseMark(it, fn){
   const r = releaseState(it, fn);
   if (!r) return '';
   const cls = r.done ? 'done' : r.late ? 'late' : r.soon ? 'soon' : '';
-  const tip = r.done ? 'リリース予定日（工程はすべて完了）' : r.late ? `リリース予定日を${-r.left}日過ぎて、終わっていない工程があります` : r.left === 0 ? 'リリース予定日は今日です' : `リリース予定日まであと${r.left}日`;
+  const tip = r.done ? 'リリース予定日（工程はすべて完了）' : r.late ? `リリース予定日を${-r.left}日過ぎて、終わっていない工程があります` : r.left === 0 ? 'リリース予定日は今日です'
+    : `リリース予定日まであと${r.left}日${r.byWork ? `（今日を除いて、休日を除くと${r.work}営業日）` : ''}`;
   // 終わっていない工程があれば、先の日付でも残りの日数を添える（直前に気づいても手遅れなので）。
-  // 色で目立たせるのは14日以内と、過ぎたときだけ
-  const count = r.done ? '' : r.late ? `${-r.left}日超過` : r.left === 0 ? '今日' : `あと${r.left}日`;
-  // 日付は控えめな文字で、残りの日数は別に置く。枠（札）を付けるのは急ぐとき（14日以内・過ぎた）だけ
+  // 色で目立たせるのは近いとき（10営業日以内。休みを決めていなければ14日以内）と、過ぎたときだけ
+  const count = r.done ? '' : r.late ? `${-r.left}日超過` : r.left === 0 ? '今日' : r.byWork ? `あと${r.work}営業日` : `あと${r.left}日`;
+  // 日付は控えめな文字で、残りの日数は別に置く。枠（札）を付けるのは急ぐとき（近い・過ぎた）だけ
   return `<div class="rel-mark${cls ? ' ' + cls : ''}" title="${esc(tip)}"><span class="rel-date">${r.done ? '✓ ' : ''}リリース ${short(r.date)}</span>${count ? `<b>${count}</b>` : ''}</div>`;
 }
 
@@ -1127,6 +1133,7 @@ function viewSettings(){
     <div><h3>滞留とみなす日数</h3>
       <input type="number" min="1" max="365" data-set="staleDays" value="${esc(state.settings.staleDays)}"> 日
       <p class="note">直前の手順が終わってからこの日数を超えても次の手順が終わっていない工程を「滞留」にします。</p></div>
+    ${holidaySettingsSection()}
     ${qSettingsSection()}
     <div><h3>RedmineのチケットURL</h3>
       <input type="text" data-set="redmineUrl" value="${esc(state.settings.redmineUrl)}" placeholder="https://redmine.example.com/issues/" style="width:100%">
@@ -1334,6 +1341,7 @@ const actions = {
   ...qualityActions,
   ...settingsActions,
   ...archiveActions,
+  ...holidayActions,
   ...insightActions,
   tab: el => { ui.tab = el.dataset.tab; ui.open = null; rememberUi(); },
   goTodo: () => { ui.tab = 'todo'; rememberUi(); },

@@ -276,7 +276,7 @@ body.archive-view #fItem,body.archive-view #filterMore,body.archive-view #clearF
 .matrix tr.fgroup .muted{font-weight:400;font-size:11.5px}
 .matrix tr.in-group th.fname{padding-left:22px}
 /* 機能のリリース予定日（機能名の下の行）。日付は控えめな文字、残りの日数はいつも同じ形の札にして、
-   急ぎ具合は色だけで分ける（先は日付と同じ控えめな色、14日以内は青、過ぎたら赤で塗りつぶす）。すべて完了なら日付だけを薄く出す */
+   急ぎ具合は色だけで分ける（先は日付と同じ控えめな色、近いときは青、過ぎたら赤で塗りつぶす）。すべて完了なら日付だけを薄く出す */
 .rel-mark{display:flex;align-items:center;gap:6px;margin:3px 0 1px;font-size:11px;line-height:1.5;color:var(--muted);white-space:nowrap}
 .rel-mark b{padding:0 7px;border-radius:9px;font-weight:500;color:var(--muted);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .rel-mark.soon b{color:var(--accent-ink);background:var(--accent);font-weight:700}
@@ -322,6 +322,72 @@ button.tl-track:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)
 .tl-axis .tl-label{font-size:11px}
 .tl-tick{position:absolute;top:5px;transform:translateX(3px);font-size:10.5px;color:var(--muted);white-space:nowrap}
 .tl-week{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--line) 70%,transparent)}
+/* リリース順：日付・残り・機能・工程ごとの区切りの帯・次の工程。表は内容の幅に抑える */
+.rl-table{width:auto;min-width:min(100%,980px)}
+.rl-table th,.rl-table td{padding:9px 14px}
+.rl-table td{vertical-align:middle}
+.rl-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rl-md{font-size:15px;font-weight:600}
+.rl-wd{font-size:11.5px;color:var(--muted)}
+.rl-y{display:block;font-size:10.5px;color:var(--muted)}
+.rl-left{white-space:nowrap}
+.rl-table .rel-mark{margin:0}
+.rl-fn{min-width:200px}
+.rl-name{display:block;padding:0;border:0;background:none;font-weight:600;font-size:13.5px;text-align:left;color:var(--ink)}
+.rl-name:hover{color:var(--accent);text-decoration:underline}
+.rl-where{display:block;margin-top:1px;font-size:11px;color:var(--muted)}
+.rl-prog{white-space:nowrap}
+.rl-seg{display:inline-flex;gap:3px;vertical-align:middle;width:150px}
+.rl-seg button{flex:1;height:9px;padding:0;border:0;border-radius:2px;background:color-mix(in srgb,var(--sc) 55%,transparent)}
+.rl-seg button.rl-seg-done{background:var(--done)}
+.rl-seg button.rl-seg-todo{background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.rl-seg button:hover{outline:2px solid var(--accent);outline-offset:1px}
+.rl-count{display:inline-block;margin-left:10px;min-width:30px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;vertical-align:middle}
+.rl-next{white-space:nowrap}
+.rl-ph{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid color-mix(in srgb,var(--sc) 40%,transparent);border-radius:12px;background:color-mix(in srgb,var(--sc) 10%,transparent);font-size:12px;color:var(--ink)}
+.rl-ph small{color:var(--sc);font-size:11px}
+.rl-ph:hover{border-color:var(--sc)}
+.rl-more{margin-left:8px;font-size:11.5px;color:var(--muted)}
+.rl-table tr.rl-late td:first-child{box-shadow:inset 3px 0 0 var(--over)}
+.rl-table tr.rl-soon td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.rl-table tr.rl-sep th{padding:14px 14px 5px;background:transparent;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);font-weight:600;position:static}
+.rl-table tr.rl-sep th .muted{font-weight:400}
+.rl-key{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:4px;background:var(--sc)}
+/* 休みの日の帯（横の時間軸） */
+.tl-off{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ink) 4.5%,transparent)}
+/* 休日：設定の要約と、専用の窓（左に曜日・期間・一覧、右に1年分のカレンダー） */
+.hol-sum{margin:6px 0 8px}
+dialog.hol-dlg{width:min(1180px,96vw)}
+.hol-dlg .sd-head .cal-nav{display:inline-flex;align-items:center;gap:6px;margin-left:16px}
+.hol-y{font-size:15px;min-width:64px;text-align:center}
+.hol-wrap{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:16px 20px}
+@media (max-width:900px){.hol-wrap{grid-template-columns:1fr}}
+.hol-side .lbl{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.hol-week{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:14px}
+.hol-week label{gap:3px!important}
+.hol-week .lbl{flex-basis:100%}
+.hol-add{margin-bottom:14px}
+.hol-range{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.hol-range input{flex:1;min-width:0}
+.hol-list{border-top:1px solid var(--line);padding-top:10px;margin-bottom:10px}
+.hol-io{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-bottom:10px}
+.hol-io .lbl{flex-basis:100%}
+.hol-row{display:flex;align-items:center;gap:6px;padding:2px 0}
+.hol-row.past{opacity:.55}
+.hol-date{flex:none;width:86px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.hol-row input{flex:1;min-width:0;padding:2px 6px;font-size:12.5px}
+.hol-year{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px 18px;align-content:start}
+.hol-mname{font-weight:600;font-size:13px;margin-bottom:4px}
+.hol-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.hol-grid b{font-size:10px;font-weight:500;color:var(--muted);text-align:center}
+.hol-grid b.wk{color:color-mix(in srgb,var(--muted) 60%,var(--over))}
+.hol-cell{justify-content:center;padding:3px 0;border:1px solid transparent;border-radius:4px;background:transparent;font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.hol-cell:hover{border-color:var(--accent)}
+.hol-cell.wk{color:color-mix(in srgb,var(--muted) 60%,var(--over));background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.hol-cell.on{background:var(--over);color:var(--panel);font-weight:700}
+.hol-cell.today{border-color:var(--accent)}
+.cal-holbtn{margin-left:auto}
+.cal-holbtn+.cal-nav{margin-left:6px}
 .tl-today{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--over);opacity:.75;z-index:1}
 .tl-bar{position:absolute;top:50%;height:8px;margin-top:-4px;border-radius:4px;background:color-mix(in srgb,var(--sc) 55%,transparent);z-index:1}
 .tl-bar.open{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--sc) 55%,transparent) 0 6px,color-mix(in srgb,var(--sc) 25%,transparent) 6px 9px)}
@@ -354,7 +420,9 @@ button.tl-track:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)
 .cal-wd.we{color:color-mix(in srgb,var(--muted) 70%,var(--over))}
 .cal-day{min-height:104px;padding:4px 5px 6px;border-right:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);display:flex;flex-direction:column;gap:3px;min-width:0}
 .cal-day:nth-child(7n){border-right:0}
-.cal-day.we{background:color-mix(in srgb,var(--ink) 2.5%,transparent)}
+.cal-day.we{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.cal-day.we .cal-date{color:color-mix(in srgb,var(--muted) 70%,var(--over))}
+.cal-hol{margin-left:6px;font-size:10px;font-weight:600;color:color-mix(in srgb,var(--muted) 60%,var(--over));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;display:inline-block;vertical-align:bottom}
 .cal-day.other{opacity:.45}
 .cal-day.today{box-shadow:inset 0 0 0 2px var(--accent)}
 .cal-date{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}

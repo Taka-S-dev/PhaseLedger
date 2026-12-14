@@ -402,8 +402,8 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    const done=rlIt.phases.every(ph=>['done','na'].includes(status(getCell(rlFn,ph.id)).code));
    const mk=document.querySelector('#view .rel-mark');check(mk&&mk.textContent.includes(short(past))&&mk.classList.contains(done?'done':'late'),'the process map shows the release date and whether it is late');
    if(!done)check(mk.querySelector('b')?.textContent==='3日超過','a late release says by how many days');
-   rlFn.release=soon;render();if(!done)check(document.querySelector('#view .rel-mark.soon b')?.textContent==='あと5日','a release date coming soon stands out with the days left');
-   rlFn.release=fmt(tlAdd(today(),40));render();if(!done)check(document.querySelector('#view .rel-mark b')?.textContent==='あと40日'&&!document.querySelector('#view .rel-mark.soon'),'a far release date still counts down, without standing out');rlFn.release=soon;
+   rlFn.release=soon;render();if(!done)check(document.querySelector('#view .rel-mark.soon b')?.textContent==='あと'+workdaysUntil(soon)+'営業日','a release date coming soon stands out with the days left');
+   rlFn.release=fmt(tlAdd(today(),40));render();if(!done)check(document.querySelector('#view .rel-mark b')?.textContent==='あと'+workdaysUntil(fmt(tlAdd(today(),40)))+'営業日'&&!document.querySelector('#view .rel-mark.soon'),'a far release date still counts down, without standing out');rlFn.release=soon;
    check(gridValue({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release')===soon&&gridFnLevel('release'),'the list shows the release date for every row of the function');
    gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release',gridNormalize('release','2027/1/15'));check(rlFn.release==='2027-01-15','the list edits the release date');
    gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release','');check(rlFn.release===undefined,'clearing the cell removes the release date');
@@ -422,6 +422,77 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    rh=handoffApply(rq([{op:'addFunction',itemId:rlIt.id,name:'リリース付き',release:'2027-03-01'}]));check(rh.result.ok&&rh.next.items[0].functions.at(-1).release==='2027-03-01','a new function can come with a release date');
    const bad=JSON.parse(JSON.stringify(strip(state)));bad.items[0].functions[0].release='来月';let refused=false;try{validate(bad);}catch{refused=true;}check(refused,'a malformed release date is not loaded');
    check(exportCsvText().split('\r\n')[0].includes('リリース予定日'),'the CSV has the release date');
+   state=sample();render();}
+  {// リリース順：機能をリリース予定日の近い順に並べる
+   state=sample();const rf=state.items.flatMap(it=>it.functions.map(fn=>({it,fn})));
+   rf[0].fn.release='2027-03-01';rf[3].fn.release='2027-01-10';rf[1].fn.release='2027-02-01';
+   ui.tab='timeline';timeline.mode='gantt';render();document.querySelector('[data-tl-mode=release]').click();
+   check(timeline.mode==='release'&&document.querySelector('#view .rl-table'),'the schedule has a release order view');
+   const order=[...document.querySelectorAll('#view .rl-name')].map(b=>b.dataset.fn).slice(0,3);
+   check(order.join()===[rf[3].fn.id,rf[1].fn.id,rf[0].fn.id].join(),'functions are sorted by release date');
+   check([...document.querySelectorAll('#view .rl-sep')].map(x=>x.textContent).join('|').startsWith('2027年1月|2027年2月|2027年3月'),'release dates are grouped by month');
+   check(document.querySelector('#view .rl-seg button')&&document.querySelector('#view .rl-next .rl-ph'),'each function shows its processes as segments and the next one to finish');
+   check([...document.querySelectorAll('#view .rl-sep')].at(-1)?.textContent.includes('リリース予定日なし'),'functions without a release date come last');
+   const rph=document.querySelector('#view .rl-ph');if(rph){rph.click();check(ui.open&&ui.open.ph===rph.dataset.ph,'a remaining process opens its details');ui.open=null;render();}
+   const allDone=rf.find(x=>x.it.phases.every(ph=>['done','na'].includes(status(getCell(x.fn,ph.id)).code)));
+   if(allDone){check(![...document.querySelectorAll('#view .rl-name')].some(b=>b.dataset.fn===allDone.fn.id),'finished functions are hidden at first');
+     const cbx=document.querySelector('[data-rl-done]');cbx.checked=true;cbx.dispatchEvent(new Event('change',{bubbles:true}));
+     check([...document.querySelectorAll('#view .rl-name')].some(b=>b.dataset.fn===allDone.fn.id),'they can be shown');timeline.showDone=false;}
+   const docR=new DOMParser().parseFromString(snapshotHtml(),'text/html');check(docR.querySelector('.rl-table')&&!docR.querySelector('button'),'the release order can be saved as HTML');
+   timeline.mode='gantt';ui.tab='matrix';state=sample();render();}
+  {// 休日：毎週の休みと個別の休日。リリースの残りは営業日で数え、カレンダーと横の時間軸で薄く塗る
+   state=sample();ui.tab='matrix';render();
+   check(JSON.stringify(offDays())==='[0,6]'&&usesWorkdays(),'Saturday and Sunday are off by default');
+   const mon=tlMonday(tlAdd(today(),7)),k=d=>fmt(d);
+   check(isOffDay(k(tlAdd(mon,5)))&&isOffDay(k(tlAdd(mon,6)))&&!isOffDay(k(mon)),'weekends are off and weekdays are not');
+   const before=workdaysUntil(k(tlAdd(mon,4)));
+   actions.openSettings();check($('#settingsDlg .hol-sum')?.textContent.includes('土・日')&&$('#settingsDlg [data-act=holOpen]'),'the settings sum up the days off and open the holiday window');
+   $('#settingsDlg [data-act=holOpen]').click();check($('#holDlg')?.open&&$('#holDlg [data-offday="6"]')?.checked&&!$('#holDlg [data-offday="1"]').checked&&$('#holDlg').querySelectorAll('.hol-month').length===12,'the holiday window shows the weekly days off and a whole year');
+   $('#holFrom').value=k(tlAdd(mon,1));$('#holTo').value=k(tlAdd(mon,2));$('#holName').value='夏季休暇';$('#holDlg [data-act=holAdd]').click();
+   check(holidayName(k(tlAdd(mon,1)))==='夏季休暇'&&isHolidayDate(k(tlAdd(mon,2)))&&workdaysUntil(k(tlAdd(mon,4)))===before-2,'a range of holidays is added and the working days drop');
+   HOL.year=+k(tlAdd(mon,1)).slice(0,4);render();check([...document.querySelectorAll('#holDlg .hol-row')].filter(x=>x.textContent.includes(k(tlAdd(mon,1)).slice(5).replace('-','/'))).length===1&&document.querySelectorAll('#holDlg .hol-cell.on').length>=1,'the holidays are listed and marked on the year');
+   const free=k(tlAdd(mon,3));document.querySelector('#holDlg [data-hol-day="'+free+'"]').click();check(isHolidayDate(free),'clicking a day makes it a holiday');
+   document.querySelector('#holDlg [data-hol-day="'+free+'"]').click();check(!isHolidayDate(free),'clicking it again removes it');
+   const nm=document.querySelector('#holDlg [data-hol-name="'+k(tlAdd(mon,1))+'"]');nm.value='お盆休み';nm.dispatchEvent(new Event('change',{bubbles:true}));check(holidayName(k(tlAdd(mon,1)))==='お盆休み','a holiday can be renamed');
+   const cb=$('#holDlg [data-offday="3"]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}));
+   check(offDays().includes(3)&&isOffDay(k(tlAdd(mon,2))),'a weekday can be made a day off');
+   $('#holDlg [data-act=holClose]').click();check(!$('#holDlg').open&&$('#settingsDlg').open,'closing the holiday window goes back to the settings');
+   settingsDiscard();check(JSON.stringify(offDays())==='[0,6]'&&!isHolidayDate(k(tlAdd(mon,1))),'cancelling the settings drops the holidays');
+   state.settings.holidays={[k(tlAdd(mon,1))]:'創立記念日'};
+   const bad=JSON.parse(JSON.stringify(strip(state)));bad.settings.holidays={'2026-02-30':''};let refused=false;try{validate(bad);}catch{refused=true;}check(refused,'an impossible holiday is not loaded');
+   const bad2=JSON.parse(JSON.stringify(strip(state)));bad2.settings.offDays=[0,1,2,3,4,5,6];refused=false;try{validate(bad2);}catch{refused=true;}check(refused,'every day off is not loaded');
+   // 工程マップのリリースの残りは営業日
+   const hf=state.items[0].functions[1];hf.release=k(tlAdd(mon,4));render();
+   const hm=[...document.querySelectorAll('#view .rel-mark b')].find(b=>b.closest('tr').querySelector('.fname').textContent.includes(hf.name));
+   check(!hm||hm.textContent==='あと'+workdaysUntil(hf.release)+'営業日','the release counts working days');
+   // カレンダーと横の時間軸
+   ui.tab='timeline';timeline.mode='calendar';timeline.month=k(tlAdd(mon,1)).slice(0,7);render();
+   check(document.querySelector('#view .cal-day.hol .cal-hol')?.textContent==='創立記念日','the calendar names the holiday');
+   document.querySelector('#view [data-act=holOpen]').click();check($('#holDlg').open,'the holiday window opens from the calendar');
+   const wd=k(tlAdd(mon,3));document.querySelector('#holDlg [data-hol-day="'+wd+'"]').click();check(isHolidayDate(wd),'a holiday set from the calendar is kept');
+   await Promise.resolve();undoLatest();check(!isHolidayDate(wd),'the change can be undone');$('#holDlg').close();
+   timeline.mode='gantt';timeline.range='8';render();check(document.querySelector('#view .tl-off'),'the timeline shades days off');
+   timeline.month='';ui.tab='matrix';render();
+   // CSV で書き出して読み込む
+   state.settings.holidays={'2027-01-01':'元日','2027-05-03':'=憲法記念日'};
+   const csv=holidayCsvText();check(csv.includes('2027-01-01,元日')&&csv.includes("2027-05-03,'=憲法記念日")&&csv.startsWith('﻿日付,名前'),'holidays are written as CSV, safe for Excel');
+   const pr=holidayCsvParse('日付,名前\r\n2027/1/1,元日\r\n2027-02-30,ない日\r\n"2027-08-13","夏季休暇, 前半"\r\n2027-05-03,\'=憲法記念日\r\n');
+   check(pr.ok['2027-01-01']==='元日'&&pr.ok['2027-08-13']==='夏季休暇, 前半'&&pr.ok['2027-05-03']==='=憲法記念日'&&pr.bad.join()==='3','CSV is read with slashes, quotes and bad lines');
+   {const okA=askConfirm;let askedI='';askConfirm=async m=>{askedI=m;return true;};
+    await holidayImportText('2027-01-01,元日\r\n2027-08-13,夏季休暇\r\n2027-01-11,成人の日（改）\r\nあいう,x');askConfirm=okA;
+    check(askedI.includes('新しく足す：2日')&&askedI.includes('読めなかった行')&&holidayName('2027-08-13')==='夏季休暇'&&holidayName('2027-05-03')==='=憲法記念日','importing adds holidays and keeps the others');}
+   state.settings.holidays={[k(tlAdd(mon,1))]:'創立記念日'};
+   // 依頼で入れる
+   const hq=ops=>JSON.stringify({format:'phaseledger-request',version:1,ops:ops});
+   let hh=handoffApply(hq([{op:'setHolidays',year:2027,holidays:[{date:'2027-01-01',name:'元日'},{date:'2027-01-11',name:'成人の日'}]},{op:'setOffDays',days:[0,6]}]));
+   check(hh.result.ok&&hh.next.settings.holidays['2027-01-11']==='成人の日'&&hh.next.settings.holidays[k(tlAdd(mon,1))]==='創立記念日','a request sets a year of holidays and keeps other years');
+   state=hh.next;hh=handoffApply(hq([{op:'setHolidays',year:2027,holidays:[{date:'2027-01-01',name:'元日'}]}]));
+   check(hh.result.ok&&!('2027-01-11' in hh.next.settings.holidays),'sending a year again replaces that year');
+   check(!handoffApply(hq([{op:'setHolidays',year:2027,holidays:[{date:'2028-01-01'}]}])).result.ok,'a holiday outside the year is refused');
+   check(!handoffApply(hq([{op:'setOffDays',days:[0,1,2,3,4,5,6]}])).result.ok&&!handoffApply(hq([{op:'setHoliday',date:'2027/1/1'}])).result.ok,'bad holiday requests are refused');
+   hh=handoffApply(hq([{op:'setHoliday',date:'2027-05-06',name:'振替休日'},{op:'removeHoliday',date:'2027-01-01'}]));
+   check(hh.result.ok&&hh.next.settings.holidays['2027-05-06']==='振替休日'&&!('2027-01-01' in hh.next.settings.holidays),'single holidays are set and removed by request');
+   const hs2=handoffStatus();check(JSON.stringify(hs2.calendar.offDays)==='[0,6]'&&hs2.calendar.holidays.some(x=>x.date==='2027-01-01'&&x.name==='元日'),'the status file lists the days off');
    state=sample();render();}
   {// 表示中の画面をHTMLで保存：見るだけの静的なファイルにする
    for(const tab of ['matrix','list','todo','analysis']){ui.tab=tab;render();

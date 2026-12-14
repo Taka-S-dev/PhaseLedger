@@ -10,8 +10,8 @@
 
 // level: row は機能×工程を1行ずつ、fn は機能を1行にまとめて工程ごとの帯を並べる（全体を見渡す用）
 // mode: gantt は横の時間軸、calendar は月のカレンダー。month はカレンダーで見ている月（YYYY-MM）
-const timeline = {range:'8', onlyDated:true, level:'row', mode:'gantt', month:''};
-const tlModeSwitch = () => `<span class="tl-ranges tl-mode" role="group" aria-label="見せ方"><button type="button" data-tl-mode="gantt" class="${timeline.mode === 'gantt' ? 'on' : ''}">横の時間軸</button><button type="button" data-tl-mode="calendar" class="${timeline.mode === 'calendar' ? 'on' : ''}">カレンダー</button></span>`;
+const timeline = {range:'8', onlyDated:true, level:'row', mode:'gantt', month:'', showDone:false};
+const tlModeSwitch = () => `<span class="tl-ranges tl-mode" role="group" aria-label="見せ方"><button type="button" data-tl-mode="gantt" class="${timeline.mode === 'gantt' ? 'on' : ''}">横の時間軸</button><button type="button" data-tl-mode="calendar" class="${timeline.mode === 'calendar' ? 'on' : ''}">カレンダー</button><button type="button" data-tl-mode="release" class="${timeline.mode === 'release' ? 'on' : ''}" title="機能をリリース予定日の近い順に並べる">リリース順</button></span>`;
 const TL_RANGES = [['4','前後4週'], ['8','前後8週'], ['13','前後3か月'], ['all','全期間']];
 const TL_COLOR = {done:'done', wip:'wip', todo:'todo', stale:'stale', overdue:'over', gap:'gap', na:'na'};
 
@@ -42,6 +42,7 @@ function tlRange(list){
 
 function viewTimeline(){
   if (timeline.mode === 'calendar') return viewCalendar();
+  if (timeline.mode === 'release') return viewReleases();
   const R = rows().map(r => ({...r, ev:tlEvents(r)}));
   const dated = R.filter(x => x.ev.steps.length || x.ev.due || x.ev.rel);
   const list = timeline.onlyDated ? dated : R;
@@ -59,7 +60,13 @@ function viewTimeline(){
     grid += `<i class="tl-week" style="left:${p}%"></i>`;
     months += `<span class="tl-tick" style="left:${p}%">${d.getMonth() + 1}/${d.getDate()}</span>`;
   }
-  const rules = `${grid}${todayX >= 0 && todayX <= 100 ? `<i class="tl-today" style="left:${todayX}%" title="今日 ${fmt(t)}"></i>` : ''}`;
+  // 休みの日を薄く塗る。期間が長いと細かすぎて見えないので、半年までにする
+  let off = '';
+  if (span <= 190) for (let d = new Date(from); d < to; d = tlAdd(d, 1)){
+    const k = fmt(d);
+    if (isOffDay(k)) off += `<i class="tl-off" style="left:${x(k)}%;width:${100 / span}%"${isHolidayDate(k) ? ` title="${esc(`休日 ${k}${holidayName(k) ? ' ' + holidayName(k) : ''}`)}"` : ''}></i>`;
+  }
+  const rules = `${off}${grid}${todayX >= 0 && todayX <= 100 ? `<i class="tl-today" style="left:${todayX}%" title="今日 ${fmt(t)}"></i>` : ''}`;
 
   const controls = `<div class="tl-controls">
     <span class="tl-ranges" role="group" aria-label="表示する期間">${TL_RANGES.map(([k, l]) => `<button type="button" data-tl-range="${k}" class="${timeline.range === k ? 'on' : ''}" ${timeline.range === k ? 'aria-pressed="true"' : ''}>${l}</button>`).join('')}</span>
@@ -132,6 +139,53 @@ function viewTimeline(){
     </div></div>${legend}</section>`;
 }
 
+// ---- リリース順：機能をリリース予定日の近い順に並べ、残りの営業日と、終わっていない工程を出す ----
+// 工程マップの機能の並びは手で決めた順なので崩さず、ここで開発アイテムをまたいで並べる
+function viewReleases(){
+  const seen = new Set(), fns = [];
+  for (const r of rows()) if (!seen.has(r.fn)){ seen.add(r.fn); fns.push({it:r.it, fn:r.fn}); }
+  const list = fns.map(({it, fn}) => {
+    const phs = it.phases.map(ph => ({ph, st:status(getCell(fn, ph.id))})).filter(x => x.st.code !== 'na');
+    const done = phs.filter(x => x.st.code === 'done').length;
+    return {it, fn, rs:releaseState(it, fn), phs, done, total:phs.length, complete:phs.length > 0 && done === phs.length};
+  });
+  const hidden = timeline.showDone ? 0 : list.filter(x => x.complete).length;
+  const shown = list.filter(x => timeline.showDone || !x.complete);
+  const dated = shown.filter(x => x.rs).sort((a, b) => a.rs.date.localeCompare(b.rs.date) || a.it.name.localeCompare(b.it.name, 'ja'));
+  const undated = shown.filter(x => !x.rs);
+  const wd = k => WEEK_LABELS[parse(k).getDay()];
+  const ty = fmt(today()).slice(0, 4);
+  const open = (it, fn, ph) => `data-act="open" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" data-ph="${esc(ph.id)}"`;
+  const line = x => {
+    const {it, fn, rs} = x;
+    const cls = !rs ? '' : rs.done ? 'done' : rs.late ? 'late' : rs.soon ? 'soon' : '';
+    const left = !rs ? '' : rs.done ? '' : rs.late ? `${-rs.left}日超過` : rs.left === 0 ? '今日' : rs.byWork ? `あと${rs.work}営業日` : `あと${rs.left}日`;
+    const rest = x.phs.filter(p => p.st.code !== 'done'), next = rest[0];
+    // 工程ごとに1つずつの区切り。色は状態（完了は塗りつぶし）。押すとその工程の詳細が開く
+    const seg = x.phs.map(p => `<button type="button" class="rl-seg-${p.st.code}" style="--sc:var(--${TL_COLOR[p.st.code] || 'todo'})" ${open(it, fn, p.ph)} title="${esc(`${p.ph.name}：${p.st.label}`)}"></button>`).join('');
+    const date = rs ? `<span class="rl-md">${+rs.date.slice(5, 7)}/${+rs.date.slice(8)}</span><span class="rl-wd">（${wd(rs.date)}）</span>${rs.date.slice(0, 4) !== ty ? `<span class="rl-y">${rs.date.slice(0, 4)}</span>` : ''}` : '<span class="muted">—</span>';
+    return `<tr class="${cls ? 'rl-' + cls : ''}">
+      <td class="rl-date">${date}</td>
+      <td class="rl-left">${left ? `<span class="rel-mark ${cls}"><b>${left}</b></span>` : rs?.done ? '<span class="muted">✓ 工程完了</span>' : ''}</td>
+      <td class="rl-fn"><button type="button" class="rl-name" ${open(it, fn, next?.ph || it.phases[0] || {id:''})}>${esc(fn.name)}</button><span class="rl-where">${esc(it.name)}${fn.group ? ` › ${esc(fn.group)}` : ''}</span></td>
+      <td class="rl-prog"><div class="rl-seg">${seg || '<i class="muted">工程なし</i>'}</div><span class="rl-count">${x.done}/${x.total}</span></td>
+      <td class="rl-next">${next ? `<button type="button" class="rl-ph" style="--sc:var(--${TL_COLOR[next.st.code] || 'todo'})" ${open(it, fn, next.ph)}><span class="muted">次</span> ${esc(next.ph.name)} <small>${esc(next.st.label)}</small></button>${rest.length > 1 ? `<span class="rl-more">ほか${rest.length - 1}工程</span>` : ''}` : '<span class="muted">すべて完了</span>'}</td></tr>`;
+  };
+  // 月ごとに見出しを立てる
+  let rowsHtml = '', month = '';
+  for (const x of dated){
+    const m = x.rs.date.slice(0, 7);
+    if (m !== month){ month = m; rowsHtml += `<tr class="rl-sep"><th colspan="5">${+m.slice(0, 4)}年${+m.slice(5)}月</th></tr>`; }
+    rowsHtml += line(x);
+  }
+  if (undated.length) rowsHtml += `<tr class="rl-sep"><th colspan="5">リリース予定日なし<span class="muted">（${undated.length}件）</span></th></tr>${undated.map(line).join('')}`;
+  const head = `<thead><tr><th>リリース予定日</th><th>残り</th><th>機能</th><th>工程の進み具合</th><th>次に終わらせる工程</th></tr></thead>`;
+  const controls = `<div class="tl-controls"><label class="tl-only"><input type="checkbox" data-rl-done ${timeline.showDone ? 'checked' : ''}> 工程がすべて完了した機能も出す${hidden ? `<span class="muted">（${hidden}件を隠す）</span>` : ''}</label></div>`;
+  const body = rowsHtml ? `<div class="tablewrap"><table class="rl-table">${head}<tbody>${rowsHtml}</tbody></table></div>` : `<div class="empty">表示する機能がありません。</div>`;
+  return `<section class="panel timeline releases"><div class="tl-head"><h2>リリース順 <span class="muted">${dated.length}件</span></h2>${tlModeSwitch()}${controls}</div>${body}
+    <div class="tl-legend"><span><i class="rl-key" style="--sc:var(--done)"></i>完了</span><span><i class="rl-key" style="--sc:var(--wip)"></i>進行中</span><span><i class="rl-key" style="--sc:var(--stale)"></i>滞留</span><span><i class="rl-key" style="--sc:var(--over)"></i>期限超過・抜け</span><span><i class="rl-key" style="--sc:var(--todo)"></i>未着手</span><span>残りは今日を除いた営業日。札は 青＝10営業日以内、赤＝過ぎて未完了。</span></div></section>`;
+}
+
 // ---- カレンダー：月ごとに、手順を行った日とレビュー予定日を日の枠に並べる ----
 const CAL_MAX = 4;
 const tlOrder = e => ({rel:0, step:1, due:2})[e.kind];   // 日の枠の中の並び：リリース、手順、レビュー予定   // 1日の枠に出す件数。超えた分は「ほか N 件」を押すと全部出る
@@ -165,7 +219,7 @@ function viewCalendar(){
     }
   }
   for (const [d, list] of byDay) if (d.startsWith(timeline.month)) monthCount += list.reduce((n, e) => n + (e.n || 1), 0);
-  const head = ['月','火','水','木','金','土','日'].map((w, i) => `<div class="cal-wd${i > 4 ? ' we' : ''}">${w}</div>`).join('');
+  const head = ['月','火','水','木','金','土','日'].map((w, i) => `<div class="cal-wd${offDays().includes((i + 1) % 7) ? ' we' : ''}">${w}</div>`).join('');
   let cells = '';
   for (let d = new Date(start); d < end; d = tlAdd(d, 1)){
     const k = fmt(d), list = (byDay.get(k) || []).sort((a, b) => tlOrder(a) - tlOrder(b));
@@ -175,10 +229,10 @@ function viewCalendar(){
           ? `<span><b>リリース</b> ${esc(e.r.fn.name)}${e.late ? '<small>未完了</small>' : e.done ? '<small>工程完了</small>' : ''}</span>`
           : `<span>${esc(e.r.fn.name)}<small>${esc(e.r.ph.name)}</small></span>`}</button>`).join('');
     const more = list.length > CAL_MAX ? `<button type="button" class="linkbtn cal-more" data-cal-day="${k}">${open ? '閉じる' : `ほか ${list.length - CAL_MAX} 件`}</button>` : '';
-    cells += `<div class="cal-day${k.startsWith(timeline.month) ? '' : ' other'}${k === tk ? ' today' : ''}${[0, 6].includes(d.getDay()) ? ' we' : ''}">
-      <div class="cal-date">${d.getDate() === 1 || d.getTime() === start.getTime() ? `${d.getMonth() + 1}/` : ''}${d.getDate()}${k === tk ? '<span class="cal-today">今日</span>' : ''}</div>${ev}${more}</div>`;
+    cells += `<div class="cal-day${k.startsWith(timeline.month) ? '' : ' other'}${k === tk ? ' today' : ''}${isOffDay(k) ? ' we' : ''}${isHolidayDate(k) ? ' hol' : ''}">
+      <div class="cal-date">${d.getDate() === 1 || d.getTime() === start.getTime() ? `${d.getMonth() + 1}/` : ''}${d.getDate()}${k === tk ? '<span class="cal-today">今日</span>' : ''}${isHolidayDate(k) ? `<span class="cal-hol" title="休日">${esc(holidayName(k) || '休日')}</span>` : ''}</div>${ev}${more}</div>`;
   }
-  const nav = `<span class="cal-nav"><button type="button" data-cal-move="-1" title="前の月">‹</button><button type="button" data-cal-move="0" title="今月に戻る">今月</button><button type="button" data-cal-move="1" title="次の月">›</button></span>`;
+  const nav = `<button type="button" class="cal-holbtn" data-act="holOpen" title="休日を決める（毎週の休みと個別の休日）">休日</button><span class="cal-nav"><button type="button" data-cal-move="-1" title="前の月">‹</button><button type="button" data-cal-move="0" title="今月に戻る">今月</button><button type="button" data-cal-move="1" title="次の月">›</button></span>`;
   return `<section class="panel timeline calendar"><div class="tl-head"><h2>${y}年${m}月 <span class="muted">${monthCount}件</span></h2>${tlModeSwitch()}${nav}</div>
     <div class="cal-grid">${head}${cells}</div>
     <div class="tl-legend"><span><i class="cal-stamp cal-sample">レ</i>手順を行った日（色は状態）</span><span><i class="cal-due"></i>レビュー予定日</span><span><i class="cal-due late"></i>予定日を過ぎて未実施</span><span><i class="cal-rel"></i>機能のリリース予定日</span></div></section>`;
@@ -200,6 +254,7 @@ document.addEventListener('click', e => {
   render();
 });
 document.addEventListener('change', e => {
+  if (e.target.matches('[data-rl-done]')){ timeline.showDone = e.target.checked; render(); return; }
   if (!e.target.matches('[data-tl-only]')) return;
   timeline.onlyDated = e.target.checked; render();
 });

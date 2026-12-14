@@ -26,7 +26,7 @@ function handoffStatus(){
       functions:fnsInOrder(it).map(fn => {
         const rs = releaseState(it, fn);
         return {id:fn.id, parent:fn.group || null, name:fn.name, owner:fn.owner || null, note:fn.note || null,
-          release:rs ? {date:rs.date, done:rs.done, late:!archived && rs.late} : null, metrics:qFunctionMetrics(fn)};
+          release:rs ? {date:rs.date, done:rs.done, late:!archived && rs.late, daysLeft:rs.left, workdaysLeft:rs.work} : null, metrics:qFunctionMetrics(fn)};
       })});
     for (const fn of fnsInOrder(it)) for (const ph of it.phases){
       const c = getCell(fn, ph.id), st = status(c);
@@ -59,6 +59,7 @@ function handoffStatus(){
     format:'phaseledger-status', version:1,
     files:{guide:`${stem}.guide.md`, status:`${stem}.status.json`, inbox:`${stem}.inbox`, results:`${stem}.inbox/done`, attachments:`${stem}.files`},
     asOf:fmt(today()), dataSavedAt:state.savedAt || null, staleDays:state.settings.staleDays,
+    calendar:{offDays:offDays(), holidays:Object.entries(holidayMap()).sort(([a], [b]) => a.localeCompare(b)).map(([date, name]) => ({date, name:name || null}))},
     steps:STEPS.map(s => ({key:s.k, label:s.l, meaning:s.hint})),
     statusCodes:Object.fromEntries(Object.entries(STATUS_INFO).map(([k, v]) => [k, {label:v.l, attention:k in ATTN}])),
     summary:{records:records.filter(r => !r.archived).length, archivedItems:items.filter(i => i.archived).length, byStatus, attention:attention.length, requiredSteps:stepsRequired, completedSteps:stepsDone, qualityOutOfRange:qualityAttention.length},
@@ -227,6 +228,54 @@ function hoApplyOp(data, op){
       const before = it.archived || null, after = op.archived ? (it.archived || fmt(today())) : null;
       if (after) it.archived = after; else delete it.archived;
       note(it.name, 'archived', before, after);
+      break;
+    }
+    // ---- 休日 ----
+    case 'setOffDays': {
+      if (!Array.isArray(op.days) || op.days.some(n => !Number.isInteger(n) || n < 0 || n > 6)) throw new Error('days は 0（日）〜6（土）の数の配列で指定してください');
+      const days = [...new Set(op.days)].sort((a, b) => a - b);
+      if (days.length >= 7) throw new Error('すべての曜日を休みにはできません');
+      const before = offDays(data.settings);
+      data.settings.offDays = days;
+      note('休日', 'offDays', before, days);
+      break;
+    }
+    case 'setHoliday': {
+      if (!hoDate(op.date)) throw new Error('date は YYYY-MM-DD で指定してください');
+      const name = hoText(op.name, 'name', HOLIDAY_NAME_MAX), h = {...holidayMap(data.settings)};
+      const before = Object.hasOwn(h, op.date) ? h[op.date] : null;
+      h[op.date] = name;
+      if (Object.keys(h).length > HOLIDAY_MAX) throw new Error(`休日は${HOLIDAY_MAX}日までです`);
+      data.settings.holidays = h;
+      note('休日', `holidays.${op.date}`, before, name);
+      break;
+    }
+    case 'removeHoliday': {
+      if (!hoDate(op.date)) throw new Error('date は YYYY-MM-DD で指定してください');
+      const h = {...holidayMap(data.settings)};
+      if (!Object.hasOwn(h, op.date)) throw new Error(`${op.date} は休日にしていません`);
+      const before = h[op.date]; delete h[op.date];
+      data.settings.holidays = h;
+      note('休日', `holidays.${op.date}`, before, null);
+      break;
+    }
+    // ある年の休日を、渡した一覧で置き換える（祝日や会社のカレンダーをまるごと入れ直す用。何度送っても同じ結果になる）
+    case 'setHolidays': {
+      const y = op.year;
+      if (!Number.isInteger(y) || y < 1900 || y > 2999) throw new Error('year は西暦の年（数）で指定してください');
+      if (!Array.isArray(op.holidays) || op.holidays.length > 366) throw new Error('holidays は {date, name} の配列（366件まで）で指定してください');
+      const add = {};
+      for (const [i, x] of op.holidays.entries()){
+        if (!isObj(x) || !hoDate(x.date)) throw new Error(`holidays[${i}].date は YYYY-MM-DD で指定してください`);
+        if (!x.date.startsWith(y + '-')) throw new Error(`holidays[${i}].date（${x.date}）が ${y} 年ではありません`);
+        add[x.date] = hoText(x.name, `holidays[${i}].name`, HOLIDAY_NAME_MAX);
+      }
+      const old = holidayMap(data.settings), keep = Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith(y + '-')));
+      const h = {...keep, ...add};
+      if (Object.keys(h).length > HOLIDAY_MAX) throw new Error(`休日は${HOLIDAY_MAX}日までです`);
+      const before = Object.fromEntries(Object.entries(old).filter(([k]) => k.startsWith(y + '-')).sort());
+      data.settings.holidays = h;
+      note('休日', `holidays.${y}`, before, Object.fromEntries(Object.entries(add).sort()));
       break;
     }
     case 'addFunction': {

@@ -38,6 +38,7 @@ credentials.*
 工程状況_*.csv
 工程進捗_*.json
 工程進捗_*.csv
+休日_*.csv
 工程進捗_*.html
 *.tmp
 *.crswap

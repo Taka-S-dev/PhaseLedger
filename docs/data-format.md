@@ -54,6 +54,7 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
   "asOf": "2026-12-06",
   "dataSavedAt": "2026-12-06T12:49:35.000Z",
   "staleDays": 7,
+  "calendar": {"offDays": [0, 6], "holidays": [{"date": "2026-12-30", "name": "年末年始"}]},
   "steps": [{"key": "review", "label": "レビュー", "meaning": "レビューを実施した日"}],
   "statusCodes": {"gap": {"label": "抜け", "attention": true}},
   "summary": {"records": 10, "byStatus": {"gap": 1, "todo": 8}, "attention": 1, "requiredSteps": 40, "completedSteps": 4},
@@ -69,6 +70,7 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 | `asOf` | 状態を判定した日（そのPCの日付）。期限超過・滞留の日数はこの日で数える |
 | `dataSavedAt` | 判定に使ったデータが保存された時刻。依頼の `ifSavedAt` に使う |
 | `staleDays` | 滞留とみなす日数（設定の値） |
+| `calendar` | 休日。`offDays` は毎週の休みの曜日（0=日 … 6=土）、`holidays` は個別の休日（日付と名前。名前がなければ `null`）。リリースまでの営業日を数えるのに使う。滞留の日数は休みも含めて数える |
 | `summary.requiredSteps` / `completedSteps` | 対象外を除き、省略していない手順の数と、そのうち日付が入っている数 |
 | `attention` | 対応が要る行（抜け・期限超過・滞留）だけを、急ぐ順に並べたもの |
 | `qualityAttention` | 品質の密度が基準値を外れた行。外れた指標を `outOfRange` に持つ |
@@ -227,7 +229,7 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 
 機能には、親機能（もう1段上のまとまり。例：親機能「受注登録」の下に機能「画面編」「バッチ編」）を付けられます。親機能が違えば同じ名前の機能があってよいので、機能を名前で指すときは `parent`（親機能の名前）を添えると絞り込めます。状況ファイルの `items[].functions[].parent` と `records[].parent` に親機能の名前が入ります（なければ `null`）。
 
-機能には、リリース予定日を1つ付けられます（`addFunction`・`updateFunction` の `release`）。状況ファイルでは `records[].release` にその日付（なければ `null`）、`items[].functions[].release` に `{"date": "2027-01-15", "done": false, "late": false}` が入ります。`done` はその機能のすべての工程が完了（対象外を除く）していること、`late` はリリース予定日を過ぎても終わっていない工程があることです（アーカイブした開発アイテムでは常に `false`）。なければ `null` です。
+機能には、リリース予定日を1つ付けられます（`addFunction`・`updateFunction` の `release`）。状況ファイルでは `records[].release` にその日付（なければ `null`）、`items[].functions[].release` に `{"date": "2027-01-15", "done": false, "late": false, "daysLeft": 32, "workdaysLeft": 21}` が入ります。`done` はその機能のすべての工程が完了（対象外を除く）していること、`late` はリリース予定日を過ぎても終わっていない工程があることです（アーカイブした開発アイテムでは常に `false`）。`daysLeft` は `asOf` からリリース予定日までの日数（過ぎていれば負）、`workdaysLeft` は `asOf` の翌日からリリース予定日まで（その日を含む）の営業日の数（`calendar` の休みを除く。過ぎていれば 0）です。リリース予定日がなければ `null` です。
 id と名前は、状況ファイルの `items` と `records` にあります。
 
 手順（`step`）は `review` / `minutes` / `circulate` / `approve` か、`レビュー` / `議事録` / `回覧` / `検認` で指定します。
@@ -249,6 +251,25 @@ id と名前は、状況ファイルの `items` と `records` にあります。
 | `setArchived` | 開発アイテム、`archived`（true/false） | 開発アイテムをアーカイブする・普段の画面に戻す |
 | `addFunction` | 開発アイテム、`name`、`parent`・`owner`・`note`・`release`（任意） | 機能を足す。`parent` は親機能の名前、`release` はリリース予定日（YYYY-MM-DD）。同じ親機能に同じ名前があれば失敗する |
 | `updateFunction` | 開発アイテム・機能、`name`・`owner`・`note`・`newParent`・`release`（変えるものだけ） | 機能の名前・担当・備考・親機能・リリース予定日を変える。`newParent` が空か `null` なら親機能を外す。`release` は YYYY-MM-DD、`null` か空ならリリース予定日を消す |
+| `setOffDays` | `days`（0=日 … 6=土 の数の配列） | 毎週の休みの曜日を決める。`[]` なら毎日が営業日。すべての曜日は休みにできない |
+| `setHoliday` | `date`、`name`（任意） | 1日を休日にする（すでにあれば名前を変える） |
+| `removeHoliday` | `date` | 休日を外す |
+| `setHolidays` | `year`（数）、`holidays`（`{date, name}` の配列） | その年の休日を、渡した一覧で置き換える。祝日や会社のカレンダーをまるごと入れるときに使う。何度送っても同じ結果になる。`holidays` の日付はすべてその年でなければ失敗する |
+
+休日を入れる例（祝日と年末年始をまとめて入れる。同じ年を送り直せば、その年はその一覧に置き換わる）：
+
+```json
+{
+  "format": "phaseledger-request", "version": 1, "by": "休日の取り込み",
+  "ops": [
+    {"op": "setOffDays", "days": [0, 6]},
+    {"op": "setHolidays", "year": 2027, "holidays": [
+      {"date": "2027-01-01", "name": "元日"}, {"date": "2027-01-11", "name": "成人の日"},
+      {"date": "2027-12-29", "name": "年末年始"}, {"date": "2027-12-30", "name": "年末年始"}, {"date": "2027-12-31", "name": "年末年始"}
+    ]}
+  ]
+}
+```
 
 添付ファイルは、依頼では足せません。人が画面で添付してください（エビデンスとして、誰がいつ入れたかを残すため）。
 
