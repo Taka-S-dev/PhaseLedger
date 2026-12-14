@@ -3,7 +3,7 @@
 // person can see them, but nothing is written to the shared data file until 保存; キャンセル, ✕
 // and Esc put everything back as it was when the window opened.
 
-const SETTINGS = {snap:null};
+const SETTINGS = {snap:null, tab:'phases'};
 
 const settingsDialog = () => $('#settingsDlg');
 const settingsText = () => JSON.stringify(strip(state));
@@ -67,6 +67,7 @@ const settingsActions = {
   openSettings: () => { settingsOpen(); return false; },
   settingsSave: () => { settingsKeep(); return false; },
   settingsCancel: () => { settingsCancel(); return false; },
+  settingsTab: el => { SETTINGS.tab = el.dataset.tab; renderSettings(); $('#settingsBody').scrollTop = 0; return false; },
 };
 
 document.addEventListener('DOMContentLoaded', () => {

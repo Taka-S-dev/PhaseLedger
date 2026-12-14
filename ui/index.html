@@ -1119,9 +1119,13 @@ function viewQualityOut(){
 
 function viewList(){ return gridView(rows()); }
 
+// 設定は項目が多いので、左のタブでまとまりごとに分ける。保存・キャンセルは窓全体で1つ
+const SETTINGS_TABS = [['phases','工程'], ['schedule','日程・休日'], ['quality','品質'], ['link','連携'], ['data','データ']];
 function viewSettings(){
   const P = state.settings.phases;
-  return `<div class="settings">
+  const tab = SETTINGS_TABS.some(([k]) => k === SETTINGS.tab) ? SETTINGS.tab : 'phases';
+  const sections = {
+    phases: () => `
     <div><h3>工程のひな形</h3>
       <p class="note">新しく追加する開発アイテムに、最初に入る工程です。開発アイテムごとの工程は、マトリクスの各アイテムの「工程」で変えます。</p>
       ${P.map((p,i) => `<div class="phrow" ${reorderAttrs('template', p.id)}>${reorderHandle()}<input type="text" data-phname="${esc(p.id)}" value="${esc(p.name)}">
@@ -1130,29 +1134,37 @@ function viewSettings(){
         <button class="danger" data-act="phDel" data-ph="${esc(p.id)}">削除</button></div>`).join('')}
       <button data-act="phAdd">＋ 工程を追加</button>
       <p class="note">ひな形の順番を変えると、ひな形と同じ順に並んでいる開発アイテムの工程も同じ順に並び替わります（工程マップの列の順も変わります）。アイテムごとに並べ替えたものはそのままです。工程名の変更・追加・削除は、追加済みの開発アイテムには及びません。</p></div>
+`,
+    schedule: () => `
     <div><h3>滞留とみなす日数</h3>
       <input type="number" min="1" max="365" data-set="staleDays" value="${esc(state.settings.staleDays)}"> 日
       <p class="note">直前の手順が終わってからこの日数を超えても次の手順が終わっていない工程を「滞留」にします。</p></div>
-    ${holidaySettingsSection()}
-    ${qSettingsSection()}
+    ${holidaySettingsSection()}`,
+    quality: () => qSettingsSection(),
+    link: () => `
     <div><h3>RedmineのチケットURL</h3>
       <input type="text" data-set="redmineUrl" value="${esc(state.settings.redmineUrl)}" placeholder="https://redmine.example.com/issues/" style="width:100%">
       <p class="note">入れておくと、チケット番号がRedmineへのリンクになります。</p></div>
+    ${APP && HANDOFF.statusPath ? `<div><h3>ほかのプログラムとのやりとり</h3>
+      <p class="note">AIエージェントや自作のスクリプトには、「${esc(HANDOFF.guidePath)} を読んで、その通りに状況を確認して」と伝えてください。使い方の説明はこのファイルにあり、状況の読み方と変更の頼み方が書いてあります。</p>
+      <p class="note">状況（読むだけ）：${esc(HANDOFF.statusPath)}<br>変更の依頼を置くフォルダ：${esc(HANDOFF.inboxPath)}</p>
+      <p class="note">状況はデータが変わったときと日付が変わったときに書き直します。依頼は、このアプリを開いているPCのどれかが${POLL_MS/1000}秒ごとに受け取って反映し、結果を同じフォルダの done に置きます。</p></div>` : ''}
+`,
+    data: () => `
     <div><h3>データファイル</h3>
       ${APP ? `<p class="note">${esc(sync.path)} に保存しています。変更するとすぐファイルに書き込み、${POLL_MS/1000}秒ごとと画面に戻ったときにファイルを読み直して、ほかの人の変更を反映します。同じ項目を同時に変えたときは、後から保存した人の内容が残ります。</p>`
       : `<p class="note">「${esc(sync.name)}」につないでいます。変更するとすぐファイルに書き込み、${POLL_MS/1000}秒ごとと画面に戻ったときにファイルを読み直して、ほかの人の変更を反映します。同じ項目を同時に変えたときは、後から保存した人の内容が残ります。</p>
         <p class="note">index.html を直接開いているので、開くたびに読み書きの許可を求められます。データファイルと同じフォルダのアプリ（exe）から開くと、許可は要りません。</p>
         <button data-act="openShared">別のファイルを開く</button>
         <button data-act="disconnect">接続を外す</button>`}</div>
-    ${APP && HANDOFF.statusPath ? `<div><h3>ほかのプログラムとのやりとり</h3>
-      <p class="note">AIエージェントや自作のスクリプトには、「${esc(HANDOFF.guidePath)} を読んで、その通りに状況を確認して」と伝えてください。使い方の説明はこのファイルにあり、状況の読み方と変更の頼み方が書いてあります。</p>
-      <p class="note">状況（読むだけ）：${esc(HANDOFF.statusPath)}<br>変更の依頼を置くフォルダ：${esc(HANDOFF.inboxPath)}</p>
-      <p class="note">状況はデータが変わったときと日付が変わったときに書き直します。依頼は、このアプリを開いているPCのどれかが${POLL_MS/1000}秒ごとに受け取って反映し、結果を同じフォルダの done に置きます。</p></div>` : ''}
     <details class="analysis-details"><summary>データの置換・削除</summary>
       <p class="note">「JSON保存」で今のデータをファイルに書き出せます（控えや受け渡し用）。「JSON読込」は今のデータを丸ごと置き換えます${sync.mode !== 'off' ? '（データファイルにも反映されます）' : ''}。</p>
       <button data-act="resetSample">サンプルデータに戻す</button>
       <button class="danger" data-act="clearAll">すべて削除</button></details>
-  </div>`;
+`,
+  };
+  return `<div class="settings-tabs"><nav class="st-nav" role="tablist" aria-label="設定のまとまり">${SETTINGS_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-act="settingsTab" data-tab="${k}">${l}</button>`).join('')}</nav>
+    <div class="settings st-body" role="tabpanel">${sections[tab]()}</div></div>`;
 }
 
 function renderDrawer(){
