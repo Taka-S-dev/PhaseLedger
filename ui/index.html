@@ -1103,7 +1103,7 @@ function viewSettings(){
         <button data-act="phDown" data-ph="${esc(p.id)}" ${i===P.length-1?'disabled':''}>↓</button>
         <button class="danger" data-act="phDel" data-ph="${esc(p.id)}">削除</button></div>`).join('')}
       <button data-act="phAdd">＋ 工程を追加</button>
-      <p class="note">ひな形を変えても、追加済みの開発アイテムの工程は変わりません。</p></div>
+      <p class="note">ひな形の順番を変えると、ひな形と同じ順に並んでいる開発アイテムの工程も同じ順に並び替わります（工程マップの列の順も変わります）。アイテムごとに並べ替えたものはそのままです。工程名の変更・追加・削除は、追加済みの開発アイテムには及びません。</p></div>
     <div><h3>滞留とみなす日数</h3>
       <input type="number" min="1" max="365" data-set="staleDays" value="${esc(state.settings.staleDays)}"> 日
       <p class="note">直前の手順が終わってからこの日数を超えても次の手順が終わっていない工程を「滞留」にします。</p></div>
@@ -1279,7 +1279,34 @@ const sharedWarn = () => sync.mode !== 'off' ? `\nデータファイル「${sync
 function movePhase(id, dir){
   const P = state.settings.phases, i = P.findIndex(p => p.id === id), j = i + dir;
   if (i < 0 || j < 0 || j >= P.length) return;
+  const before = P.map(p => p.name);
   [P[i], P[j]] = [P[j], P[i]];
+  templateOrderFollow(before);
+}
+
+// ひな形の並びを変えたら、ひな形どおりに並んでいる開発アイテムの工程も同じ順に並べ直す。
+// 開発アイテムで独自に並べ替えたもの（ひな形の工程の前後が元の並びと違うもの）は触らない。
+// ひな形にない工程と「（2回目）」の工程は、直前のひな形の工程に付いて一緒に動く
+function templateOrderFollow(before){
+  const after = state.settings.phases.map(p => p.name);
+  if (before.join('\n') === after.join('\n')) return;
+  for (const it of state.items){
+    // 先頭のひな形の工程から次のひな形の工程の手前までを1つの塊にする
+    const groups = [];
+    for (const p of it.phases){
+      const head = after.includes(p.name) && !groups.some(g => g.name === p.name);
+      if (head || !groups.length) groups.push({name: head ? p.name : null, list: [p]});
+      else groups.at(-1).list.push(p);
+    }
+    const names = groups.map(g => g.name).filter(Boolean);
+    if (names.length < 2) continue;
+    // ひな形どおりに並んでいたものだけ動かす
+    if (names.join('\n') !== before.filter(n => names.includes(n)).join('\n')) continue;
+    const rank = g => g.name ? after.indexOf(g.name) : -1;
+    const lead = groups[0].name ? [] : [groups.shift()];
+    groups.sort((a, b) => rank(a) - rank(b));
+    it.phases = [...lead, ...groups].flatMap(g => g.list);
+  }
 }
 
 const actions = {
@@ -1323,8 +1350,8 @@ const actions = {
     const {it, fn} = find(itemId, fnId); if (!fn) return;
     undoPoint(`機能「${fn.name}」の削除`);
     it.functions = it.functions.filter(x => x !== fn); if (ui.open?.fn === fn.id) ui.open = null; save(); render(); },
-  phUp: el => { movePhase(el.dataset.ph, -1); save(); },
-  phDown: el => { movePhase(el.dataset.ph, 1); save(); },
+  phUp: el => { undoPoint('工程のひな形の並べ替え', {quiet: true}); movePhase(el.dataset.ph, -1); save(); },
+  phDown: el => { undoPoint('工程のひな形の並べ替え', {quiet: true}); movePhase(el.dataset.ph, 1); save(); },
   phAdd: () => formDialog('工程を追加', [{name:'name', label:'工程名', required:true, ph:'例: 総合テスト'}],
     v => state.settings.phases.push({id:uid(), name:v.name})),
   phDel: el => { undoPoint('工程のひな形の削除'); state.settings.phases = state.settings.phases.filter(x => x.id !== el.dataset.ph); save(); },

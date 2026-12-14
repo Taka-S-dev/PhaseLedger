@@ -60,12 +60,16 @@ function reorderApply(d){
   if (!others.length) return false;
   const at = list.findIndex(x => x.id === d.row.dataset.reorderId);
   if (at < 0) return false;
+  // ひな形の並べ替えは開発アイテムの工程にも及ぶので、Ctrl+Z で戻せるようにする
+  const oldNames = d.kind === 'template' ? list.map(x => x.name) : null;
+  if (oldNames) undoPoint('工程のひな形の並べ替え', {quiet: true});
   const [moved] = list.splice(at, 1);
   const before = others[d.to], after = others.at(-1);
   let index = before ? list.findIndex(x => x.id === before.dataset.reorderId)
                      : list.findIndex(x => x.id === after.dataset.reorderId) + 1;
   if (index < 0) index = list.length;
   list.splice(index, 0, moved);
+  if (oldNames) templateOrderFollow(oldNames);
   return true;
 }
 
