@@ -275,11 +275,15 @@ body.archive-view #fItem,body.archive-view #filterMore,body.archive-view #clearF
 .matrix tr.fgroup .fgroup-name::before{content:'▸ ';color:var(--muted)}
 .matrix tr.fgroup .muted{font-weight:400;font-size:11.5px}
 .matrix tr.in-group th.fname{padding-left:22px}
-/* 機能のリリース予定日（機能名のすぐ後ろ）。近いときは強め、過ぎて終わっていなければ赤、すべて完了なら控えめに */
-.rel-mark{display:inline-block;margin-left:8px;padding:0 7px;border:1px solid var(--line);border-radius:9px;font-size:11px;font-weight:600;line-height:1.6;color:var(--muted);white-space:nowrap;vertical-align:1px}
-.rel-mark.soon{border-color:var(--accent);color:var(--accent)}
-.rel-mark.late{border-color:var(--over);color:var(--over);background:var(--over-bg)}
-.rel-mark.done{font-weight:400;opacity:.75}
+/* 機能のリリース予定日（機能名の下の行）。日付は控えめな文字、残りの日数はいつも同じ形の札にして、
+   急ぎ具合は色だけで分ける（先は日付と同じ控えめな色、14日以内は青、過ぎたら赤で塗りつぶす）。すべて完了なら日付だけを薄く出す */
+.rel-mark{display:flex;align-items:center;gap:6px;margin:3px 0 1px;font-size:11px;line-height:1.5;color:var(--muted);white-space:nowrap}
+.rel-mark b{padding:0 7px;border-radius:9px;font-weight:500;color:var(--muted);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.rel-mark.soon b{color:var(--accent-ink);background:var(--accent);font-weight:700}
+.rel-mark.late b{color:var(--panel);background:var(--over);font-weight:700}
+.rel-mark.done{opacity:.7}
+/* 機能名の行は折り返さない（✎ ✕ だけが次の行に落ちないように） */
+.matrix th.fname{white-space:nowrap}
 /* 入力欄の下に出す候補（ダイアログの中） */
 .suggest-wrap{position:relative;display:block}
 .suggest-wrap>input{width:100%;box-sizing:border-box}
@@ -361,6 +365,10 @@ button.tl-track:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)
 .cal-ev small{margin-left:4px;color:var(--muted);font-size:10px}
 .cal-ev.due{background:transparent;border:1px dashed color-mix(in srgb,var(--ink) 30%,transparent)}
 .cal-ev.due.late{border-color:var(--over);background:color-mix(in srgb,var(--over) 12%,transparent)}
+/* リリースは日の枠の先頭に、左の太い線と太字で、手順の行と見分けがつくようにする */
+.cal-ev.rel{border-left:3px solid var(--sc);border-radius:2px 4px 4px 2px;padding:3px 6px;background:color-mix(in srgb,var(--sc) 22%,transparent);font-size:11.5px}
+.cal-ev.rel b{color:var(--sc);font-weight:700;margin-right:2px}
+.cal-stamps{flex:none;display:inline-flex;gap:2px;font-style:normal}
 .cal-stamp{flex:none;display:inline-block;width:15px;height:15px;border-radius:50%;background:var(--sc);color:var(--panel);font-style:normal;font-size:9px;font-weight:700;line-height:15px;text-align:center}
 .cal-sample{--sc:var(--done)}
 .cal-due{flex:none;display:inline-block;width:8px;height:8px;margin:0 3px;transform:rotate(45deg);border:2px solid var(--ink);background:var(--panel)}

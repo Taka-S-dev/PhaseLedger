@@ -143,28 +143,37 @@ function viewCalendar(){
   const last = new Date(y, m, 0), end = tlAdd(tlMonday(last), 7);
   // 日付ごとの出来事
   const byDay = new Map(), add = (d, e) => { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(e); };
+  // 同じ行の手順が同じ日に重なったら（議事録・回覧・検認を同じ日に、など）1つにまとめて印を並べる
+  const stepAt = new Map();
   let monthCount = 0;
   const relSeen = new Set();
   for (const r of rows()){
     const ev = tlEvents(r), col = TL_COLOR[r.st.code] || 'todo';
     const where = `${r.fn.group ? r.fn.group + ' › ' : ''}${r.fn.name} ／ ${r.ph.name}`;
-    for (const e of ev.steps) add(e.date, {kind:'step', r, col, where, text:`${e.label}${e.round ? `（${e.round}回目）` : ''}`, short:e.short});
+    for (const e of ev.steps){
+      const text = `${e.label}${e.round ? `（${e.round}回目）` : ''}`, key = `${e.date}|${r.it.id}|${r.fn.id}|${r.ph.id}`;
+      if (stepAt.has(key)){ const x = stepAt.get(key); x.texts.push(text); x.shorts.push(e.short); x.n++; continue; }
+      const x = {kind:'step', r, col, where, texts:[text], shorts:[e.short], n:1};
+      stepAt.set(key, x); add(e.date, x);
+    }
     if (ev.due) add(ev.due, {kind:'due', r, col, where, text:'レビュー予定', late:r.st.code === 'overdue'});
     // リリース予定日は機能に1つなので、機能の最初の行で1回だけ出す
     if (ev.rel && !relSeen.has(r.fn)){
       relSeen.add(r.fn);
       const rs = releaseState(r.it, r.fn);
-      add(ev.rel, {kind:'rel', r, col:rs.late ? 'over' : rs.done ? 'done' : 'accent', where:`${r.fn.group ? r.fn.group + ' › ' : ''}${r.fn.name}`, text:'リリース予定', late:rs.late, done:rs.done});
+      add(ev.rel, {kind:'rel', r, col:rs.late ? 'over' : 'accent', where:`${r.fn.group ? r.fn.group + ' › ' : ''}${r.fn.name}`, text:'リリース予定', late:rs.late, done:rs.done});
     }
   }
-  for (const [d, list] of byDay) if (d.startsWith(timeline.month)) monthCount += list.length;
+  for (const [d, list] of byDay) if (d.startsWith(timeline.month)) monthCount += list.reduce((n, e) => n + (e.n || 1), 0);
   const head = ['月','火','水','木','金','土','日'].map((w, i) => `<div class="cal-wd${i > 4 ? ' we' : ''}">${w}</div>`).join('');
   let cells = '';
   for (let d = new Date(start); d < end; d = tlAdd(d, 1)){
     const k = fmt(d), list = (byDay.get(k) || []).sort((a, b) => tlOrder(a) - tlOrder(b));
     const open = timeline.dayOpen === k, shown = open ? list : list.slice(0, CAL_MAX);
-    const ev = shown.map(e => `<button type="button" class="cal-ev ${e.kind}${e.late ? ' late' : ''}" style="--sc:var(--${e.col})" data-act="open" data-item="${esc(e.r.it.id)}" data-fn="${esc(e.r.fn.id)}" data-ph="${esc(e.r.ph.id)}" title="${esc(`${e.text}：${e.r.it.name} ／ ${e.where}${e.kind === 'rel' ? (e.late ? '（過ぎて、終わっていない工程あり）' : e.done ? '（工程はすべて完了）' : '') : `（${e.r.st.label}）`}`)}">
-        ${e.kind === 'due' ? '<i class="cal-due"></i>' : e.kind === 'rel' ? '<i class="cal-rel"></i>' : `<i class="cal-stamp">${esc(e.short)}</i>`}<span>${esc(e.r.fn.name)}<small>${e.kind === 'rel' ? 'リリース' : esc(e.r.ph.name)}</small></span></button>`).join('');
+    const ev = shown.map(e => `<button type="button" class="cal-ev ${e.kind}${e.late ? ' late' : ''}" style="--sc:var(--${e.col})" data-act="open" data-item="${esc(e.r.it.id)}" data-fn="${esc(e.r.fn.id)}" data-ph="${esc(e.r.ph.id)}" title="${esc(`${e.texts ? e.texts.join('・') : e.text}：${e.r.it.name} ／ ${e.where}${e.kind === 'rel' ? (e.late ? '（過ぎて、終わっていない工程あり）' : e.done ? '（工程はすべて完了）' : '') : `（${e.r.st.label}）`}`)}">
+        ${e.kind === 'due' ? '<i class="cal-due"></i>' : e.kind === 'rel' ? '<i class="cal-rel"></i>' : `<em class="cal-stamps">${e.shorts.map(x => `<i class="cal-stamp">${esc(x)}</i>`).join('')}</em>`}${e.kind === 'rel'
+          ? `<span><b>リリース</b> ${esc(e.r.fn.name)}${e.late ? '<small>未完了</small>' : e.done ? '<small>工程完了</small>' : ''}</span>`
+          : `<span>${esc(e.r.fn.name)}<small>${esc(e.r.ph.name)}</small></span>`}</button>`).join('');
     const more = list.length > CAL_MAX ? `<button type="button" class="linkbtn cal-more" data-cal-day="${k}">${open ? '閉じる' : `ほか ${list.length - CAL_MAX} 件`}</button>` : '';
     cells += `<div class="cal-day${k.startsWith(timeline.month) ? '' : ' other'}${k === tk ? ' today' : ''}${[0, 6].includes(d.getDay()) ? ' we' : ''}">
       <div class="cal-date">${d.getDate() === 1 || d.getTime() === start.getTime() ? `${d.getMonth() + 1}/` : ''}${d.getDate()}${k === tk ? '<span class="cal-today">今日</span>' : ''}</div>${ev}${more}</div>`;

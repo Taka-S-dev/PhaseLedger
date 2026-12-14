@@ -969,7 +969,11 @@ function releaseMark(it, fn){
   if (!r) return '';
   const cls = r.done ? 'done' : r.late ? 'late' : r.soon ? 'soon' : '';
   const tip = r.done ? 'リリース予定日（工程はすべて完了）' : r.late ? `リリース予定日を${-r.left}日過ぎて、終わっていない工程があります` : r.left === 0 ? 'リリース予定日は今日です' : `リリース予定日まであと${r.left}日`;
-  return `<span class="rel-mark${cls ? ' ' + cls : ''}" title="${esc(tip)}">${r.done ? '✓ ' : ''}リリース ${short(r.date)}</span>`;
+  // 終わっていない工程があれば、先の日付でも残りの日数を添える（直前に気づいても手遅れなので）。
+  // 色で目立たせるのは14日以内と、過ぎたときだけ
+  const count = r.done ? '' : r.late ? `${-r.left}日超過` : r.left === 0 ? '今日' : `あと${r.left}日`;
+  // 日付は控えめな文字で、残りの日数は別に置く。枠（札）を付けるのは急ぐとき（14日以内・過ぎた）だけ
+  return `<div class="rel-mark${cls ? ' ' + cls : ''}" title="${esc(tip)}"><span class="rel-date">${r.done ? '✓ ' : ''}リリース ${short(r.date)}</span>${count ? `<b>${count}</b>` : ''}</div>`;
 }
 
 const isOpen = (it, fn, ph) => !ui.open?.kind && ui.open?.item === it.id && ui.open?.fn === fn.id && ui.open?.ph === ph.id;
@@ -1029,9 +1033,9 @@ function itemSection(it, {archived = false} = {}){
      body += `<tr class="fgroup"><th colspan="${span}"><span class="fgroup-name">${esc(seg.group)}</span><span class="muted">${seg.fns.length}件・必要手順完了 ${ga}/${gt}</span></th></tr>`;
    }
    for (const fn of seg.fns){
-    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}${releaseMark(it, fn)}<span class="rowbtns">
+    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}<span class="rowbtns">
       <button data-act="editFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="編集">✎</button>
-      <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span>${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</th>
+      <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span>${releaseMark(it, fn)}${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</th>
       <td class="muted">${esc(fn.owner)}</td>${P.map((ph, i) => `<td${pcls[i]}>${cellButton(it, fn, ph)}</td>`).join('')}</tr>`;
    }
   }

@@ -381,10 +381,15 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    const ce=document.querySelector('#view .cal-ev');if(ce){ce.click();check(ui.open&&ui.open.fn===ce.dataset.fn,'clicking an entry opens its details');ui.open=null;render();}
    document.querySelector('[data-cal-move="1"]').click();const nm=new Date(today().getFullYear(),today().getMonth()+1,1);check(timeline.month===nm.getFullYear()+'-'+pad(nm.getMonth()+1),'the next month can be shown');
    document.querySelector('[data-cal-move="0"]').click();check(timeline.month===ym,'it returns to this month');
-   {const r0=rows()[0],c0=cellForEdit(r0.fn,r0.ph.id),keep=JSON.stringify(c0);for(let i=0;i<6;i++)stepAddRound(c0,'review',fmt(today()));render();
+   {const keep=JSON.stringify(state),tk=fmt(today());
+    const r0=rows()[0],c0=cellForEdit(r0.fn,r0.ph.id);c0.skipped={};c0.prior={};c0.steps={review:tk,minutes:tk,circulate:tk,approve:''};render();
+    const one=[...document.querySelectorAll('#view .cal-day.today .cal-ev')].filter(b=>b.dataset.fn===r0.fn.id&&b.dataset.ph===r0.ph.id);
+    check(one.length===1&&one[0].querySelectorAll('.cal-stamp').length===3,'steps of one row on the same day are one entry with their stamps');
+    for(const r of rows().slice(1,7)){const c=cellForEdit(r.fn,r.ph.id);if(!c.na&&!stepSkipped(c,'review'))stepAddRound(c,'review',tk);}render();
     const more=document.querySelector('#view .cal-day.today .cal-more');check(more&&document.querySelectorAll('#view .cal-day.today .cal-ev').length===CAL_MAX,'a busy day shows a few entries and how many more');
     more.click();check(document.querySelectorAll('#view .cal-day.today .cal-ev').length>CAL_MAX,'the rest of a busy day can be opened');
-    Object.keys(c0).forEach(k=>delete c0[k]);Object.assign(c0,JSON.parse(keep));timeline.dayOpen='';render();}
+    r0.fn.release=tk;render();const fr=document.querySelector('#view .cal-day.today .cal-ev');check(fr.classList.contains('rel')&&fr.querySelector('b')?.textContent==='リリース','a release comes first in its day and says so');
+    state=JSON.parse(keep);timeline.dayOpen='';render();}
    const docC=new DOMParser().parseFromString(snapshotHtml(),'text/html');check(!docC.querySelector('button')&&docC.querySelector('.cal-grid')&&!docC.querySelector('.cal-nav'),'the calendar can be saved as HTML');
    timeline.mode='gantt';
    timeline.range='8';timeline.level='row';timeline.onlyDated=true;ui.tab='matrix';render();}
@@ -396,7 +401,9 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    check(find(rlIt.id,rlFn.id).fn.release===past,'the release date is stored on the function');
    const done=rlIt.phases.every(ph=>['done','na'].includes(status(getCell(rlFn,ph.id)).code));
    const mk=document.querySelector('#view .rel-mark');check(mk&&mk.textContent.includes(short(past))&&mk.classList.contains(done?'done':'late'),'the process map shows the release date and whether it is late');
-   rlFn.release=soon;render();if(!done)check(document.querySelector('#view .rel-mark.soon'),'a release date coming soon stands out');
+   if(!done)check(mk.querySelector('b')?.textContent==='3日超過','a late release says by how many days');
+   rlFn.release=soon;render();if(!done)check(document.querySelector('#view .rel-mark.soon b')?.textContent==='あと5日','a release date coming soon stands out with the days left');
+   rlFn.release=fmt(tlAdd(today(),40));render();if(!done)check(document.querySelector('#view .rel-mark b')?.textContent==='あと40日'&&!document.querySelector('#view .rel-mark.soon'),'a far release date still counts down, without standing out');rlFn.release=soon;
    check(gridValue({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release')===soon&&gridFnLevel('release'),'the list shows the release date for every row of the function');
    gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release',gridNormalize('release','2027/1/15'));check(rlFn.release==='2027-01-15','the list edits the release date');
    gridSet({it:rlIt,fn:rlFn,ph:rlIt.phases[0]},'release','');check(rlFn.release===undefined,'clearing the cell removes the release date');
