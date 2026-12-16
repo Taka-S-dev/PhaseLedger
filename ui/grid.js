@@ -63,7 +63,7 @@ function gridValue(r, k){
   if (k === 'status') return status(getCell(r.fn, r.ph.id)).label;
   if (k === 'links') return cellLinks(getCell(r.fn, r.ph.id)).map(linkText).join(', ');
   if (k === 'files') return activeFiles(getCell(r.fn, r.ph.id)).map(f => f.name).join(', ');
-  if (k === 'quality') return qSummary(r.fn, r.ph, getCell(r.fn, r.ph.id));
+  if (k === 'quality'){ const c = getCell(r.fn, r.ph.id), j = qJudge(r.fn, r.ph, c), s = qSummary(r.fn, r.ph, c); return j ? j.label + (s ? `：${s}` : '') : s; }
   const md = gridMetric(k);
   if (md){ if (!qApplies(md, r.ph.name)) return ''; const v = qValue(r.fn, getCell(r.fn, r.ph.id), md.id); return v == null ? '' : String(v); }
   const c = getCell(r.fn, r.ph.id);

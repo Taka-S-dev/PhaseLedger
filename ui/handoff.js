@@ -45,6 +45,7 @@ function handoffStatus(){
         attachments:activeFiles(c).map(f => ({name:f.name, path:f.path, size:f.size, sha256:f.sha256, added:f.added || null, by:f.by || null})),
         metrics:Object.fromEntries(qInputs().filter(d => qApplies(d, ph.name)).map(d => [d.id, qValue(fn, c, d.id) ?? null])),
         quality:quality(fn, ph, c).map(x => ({key:x.k, label:x.l, unit:x.unit, value:x.value, min:x.min, max:x.max, state:x.state})),
+        qualityJudgement:(j => j && {code:j.code, label:j.label, achieved:j.ok, outOfRange:j.out, missing:j.wait})(qJudge(fn, ph, c)),
       });
     }
   }
@@ -62,9 +63,11 @@ function handoffStatus(){
     calendar:{offDays:offDays(), holidays:Object.entries(holidayMap()).sort(([a], [b]) => a.localeCompare(b)).map(([date, name]) => ({date, name:name || null}))},
     steps:STEPS.map(s => ({key:s.k, label:s.l, meaning:s.hint})),
     statusCodes:Object.fromEntries(Object.entries(STATUS_INFO).map(([k, v]) => [k, {label:v.l, attention:k in ATTN}])),
-    summary:{records:records.filter(r => !r.archived).length, archivedItems:items.filter(i => i.archived).length, byStatus, attention:attention.length, requiredSteps:stepsRequired, completedSteps:stepsDone, qualityOutOfRange:qualityAttention.length},
+    summary:{records:records.filter(r => !r.archived).length, archivedItems:items.filter(i => i.archived).length, byStatus, attention:attention.length, requiredSteps:stepsRequired, completedSteps:stepsDone, qualityOutOfRange:qualityAttention.length,
+      qualityJudgement:Object.fromEntries(Object.keys(Q_JUDGE).map(k => [k, records.filter(r => !r.archived && r.qualityJudgement?.code === k).length]))},
     metrics:{inputs:qInputs().map(d => ({key:d.id, label:d.label, unit:d.unit, integer:d.int, scope:d.scope, phases:d.scope === 'function' ? null : d.phases || null})),
-      indicators:qIndicators().map(i => ({key:i.id, label:i.label, unit:qUnit(i), numerator:i.num, denominator:i.den, skipWhen:i.skipWhen || null}))},
+      indicators:qIndicators().map(i => ({key:i.id, label:i.label, unit:qUnit(i), formula:qFormula(i), numerator:i.numMore?.length ? null : i.num, denominator:i.denMore?.length ? null : i.den,
+        numeratorTerms:qTerms(i, 'num').map(t => ({key:t.id, sign:t.sign})), denominatorTerms:qTerms(i, 'den').map(t => ({key:t.id, sign:t.sign})), percent:!!i.percent, phases:i.phases || null, skipWhen:i.skipWhen || null}))},
     thresholds:clone(state.settings.quality?.thresholds || {}),
     attention, qualityAttention, items, records,
   };

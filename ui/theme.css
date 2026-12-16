@@ -142,7 +142,31 @@ header .settings-btn svg{flex:none}
 .qtable .qth{width:58px;padding:3px 5px;font-size:12px}
 .qdash{margin:0 3px;color:var(--muted)}
 .qfield{grid-template-columns:minmax(0,1fr) 46px}
-.cell .pips .qmark{align-self:center;margin-left:4px}
+.cell .qmark{margin-left:5px;line-height:1.35}
+.qmark.q-ok{border-color:var(--done);color:var(--done)}
+.st-body>*{min-width:0}
+.qjudge{flex:none;white-space:nowrap;padding:0 7px;border:1px solid var(--line);border-radius:9px;font-size:11px;font-weight:700;color:var(--muted)}
+.qjudge.q-ok{border-color:var(--done);color:var(--done)}
+.qjudge.q-out{border-color:var(--over);color:var(--over)}
+.qrate .mini{display:flex;align-items:center;gap:8px;min-width:180px}
+.qrate .mini .bar{flex:1;margin:0}
+.qrate .mini span{min-width:40px;text-align:right;font-size:12px}
+.qtable .qnone{text-align:center;color:var(--muted)}
+/* 指標は式が縦に伸びるので、表ではなく1つずつの枠にする */
+.qinds{display:grid;gap:8px;margin:8px 0}
+.qind{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.qind-head{display:flex;align-items:center;gap:8px}
+.qind-head>input{width:170px;flex:none}
+.qformula{flex:1;min-width:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.qexpr{display:flex;align-items:flex-start;gap:10px;padding-left:22px}
+.qdiv{padding-top:5px;font-weight:700}
+.qside{display:grid;gap:4px;justify-items:start}
+.qterm{display:flex;align-items:center;gap:4px}
+.qind select{font-size:12.5px;max-width:200px}
+.qterm button,.qadd{padding:2px 8px;font-size:11.5px}
+.qadd{border-style:dashed;color:var(--muted)}
+.qopts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding-left:22px;font-size:12px;color:var(--muted)}
+.qopts label,.qopt{display:inline-flex;align-items:center;gap:6px}
 .qsettings h4{font-size:12px;margin:12px 0 4px;color:var(--muted)}
 .qdefs td,.qdefs th{padding:3px 6px;font-size:12.5px;white-space:nowrap}
 .qdefs input[type=text]{width:150px}

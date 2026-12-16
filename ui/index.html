@@ -984,11 +984,11 @@ function cellButton(it, fn, ph){
   const owner = ownerOf(it, fn, c);
   const dim = !workspaceMatches(it,fn,ph,c) || (ui.owner && !owner.includes(ui.owner)) || (ui.todoOnly && !(st.code in ATTN));
   const pips = c.na ? '' : `<span class="pips">${STEPS.map(s =>
-    `<i class="${stepSkipped(c,s.k)?'skipped':c.steps[s.k]?'on':''}${ui.stamp===`${fn.id}:${ph.id}:${s.k}`?' press':''}" title="${s.l} ${esc(stepAllText(c,s.k)||'未')} ${esc(c.skipReasons?.[s.k]||'')}"><b>${stepSkipped(c,s.k)?'−':s.s}</b>${stepCount(c,s.k)>1?`<em class="rc">${stepCount(c,s.k)}</em>`:''}</i>`).join('')}${qMark(fn, ph, c)}${attachMark(c)}</span>`;
+    `<i class="${stepSkipped(c,s.k)?'skipped':c.steps[s.k]?'on':''}${ui.stamp===`${fn.id}:${ph.id}:${s.k}`?' press':''}" title="${s.l} ${esc(stepAllText(c,s.k)||'未')} ${esc(c.skipReasons?.[s.k]||'')}"><b>${stepSkipped(c,s.k)?'−':s.s}</b>${stepCount(c,s.k)>1?`<em class="rc">${stepCount(c,s.k)}</em>`:''}</i>`).join('')}</span>`;
   const sub = st.code === 'todo' && c.due ? `予定 ${short(c.due)}` : '';
   const sel = isOpen(it, fn, ph);
   return `<button class="cell st-${st.code}${dim?' dim':''}${sel?' sel':''}" data-act="open" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" data-ph="${esc(ph.id)}" title="${esc(STATUS_INFO[st.code].d)}">
-    ${pips}<span class="clabel">${esc(st.label).replace(/（[^）]*）/, '<span class="keep">$&</span>')}${sub?` <span class="keep" style="font-weight:400">${sub}</span>`:''}</span></button>`;
+    ${pips}<span class="clabel">${esc(st.label).replace(/（[^）]*）/, '<span class="keep">$&</span>')}${sub?` <span class="keep" style="font-weight:400">${sub}</span>`:''}${c.na ? '' : qMark(fn, ph, c) + attachMark(c)}</span></button>`;
 }
 
 function fnVisible(it, fn){
@@ -1079,7 +1079,7 @@ function viewMatrix(){
   if (!html) html = `<div class="panel empty">条件に合う機能はありません。</div>`;
   const lg = ['done','wip','todo','stale','overdue','gap','na'].map(k =>
     `<span class="st-${k}" style="background:none"><i class="st-${k}"></i>${k==='wip'?'進行中（次の手順待ち）':STATUS_INFO[k].l}</span>`).join('');
-  return html + `<div class="legend">${lg}<span>レ=レビュー 議=議事録 回=回覧 検=検認（塗りつぶし＝完了、−＝省略） 品質＝密度が基準値の外</span></div>`;
+  return html + `<div class="legend">${lg}<span>レ=レビュー 議=議事録 回=回覧 検=検認（塗りつぶし＝完了、−＝省略） 品質○＝基準を達成、品質×＝未達</span></div>`;
 }
 
 function ticketLinks(t){
@@ -1103,11 +1103,11 @@ function viewTodo(){
     </tbody></table></div>
     <div class="legend"><span>抜け：${STATUS_INFO.gap.d}</span><span>期限超過：${STATUS_INFO.overdue.d}</span><span>滞留：直前の手順から${esc(state.settings.staleDays)}日を超えて次に進んでいない</span></div></section>` + Q;
 }
-// 品質の密度が基準値を外れた行。手順の状態とは別に並べる
+// 品質の指標が基準値を外れた行。手順の状態とは別に並べる
 function viewQualityOut(){
   const R = rows().map(r => ({...r, q:qOut(quality(r.fn, r.ph, r.c))})).filter(r => r.q.length);
   if (!R.length) return '';
-  return `<section class="panel"><h2>品質の基準外（${R.length}件）</h2><p class="todo-lead muted">密度が設定の基準値を外れた行です。少なすぎる（レビューや試験が足りない）ことも、多すぎる（品質が悪い）こともあります。</p><div class="tablewrap"><table>
+  return `<section class="panel"><h2>品質の基準外（${R.length}件）</h2><p class="todo-lead muted">指標が設定の基準値を外れた行です。少なすぎる（レビューや試験が足りない）ことも、多すぎる（品質が悪い）こともあります。</p><div class="tablewrap"><table>
     <thead><tr><th>開発アイテム</th><th>機能</th><th>工程</th><th>基準外</th><th>担当</th></tr></thead><tbody>
     ${R.map(r => `<tr class="clickrow${isOpen(r.it, r.fn, r.ph)?' sel':''}" data-act="open" data-item="${esc(r.it.id)}" data-fn="${esc(r.fn.id)}" data-ph="${esc(r.ph.id)}">
       <td>${esc(r.it.name)}</td><td>${esc(r.fn.name)}</td><td>${esc(r.ph.name)}</td><td>${r.q.map(x => `<span class="qout q-${x.state}">${esc(qDesc(x))}</span>`).join(' ')}</td><td>${esc(r.owner)}</td></tr>`).join('')}
@@ -1292,9 +1292,9 @@ function exportCsv(){ download(`工程進捗_${fmt(today())}.csv`, exportCsvText
 function exportCsvText(){
   // = + - @ などで始まるセルは、Excel で開くと式として動くので、先頭に ' を付けて文字にする
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
-  const head = ['開発アイテム','タグ','親機能','機能','機能の備考','リリース予定日','工程','状態',...STEPS.map(s=>s.l),'レビュー予定日','担当','Redmine','更新日','備考','リンク',...qInputs().map(d=>`${d.label}(${d.unit})`),'品質','添付',...STEPS.map(s=>s.l+'省略理由')];
+  const head = ['開発アイテム','タグ','親機能','機能','機能の備考','リリース予定日','工程','状態',...STEPS.map(s=>s.l),'レビュー予定日','担当','Redmine','更新日','備考','リンク',...qInputs().map(d=>`${d.label}(${d.unit})`),'品質','添付',...STEPS.map(s=>s.l+'省略理由'),'品質の判定'];
   const save = ui.todoOnly; ui.todoOnly = false;
-  const lines = rows().map(r => [r.it.name, (r.it.tags || []).join(', '), r.fn.group || '', r.fn.name, r.fn.note, r.fn.release, r.ph.name, r.st.label, ...STEPS.map(s => stepAllText(r.c,s.k)), r.c.due, r.owner, r.c.ticket, r.c.updated, r.c.note, cellLinks(r.c).map(l => l.label ? `${l.label} <${l.target}>` : l.target).join('\n'), ...qInputs().map(d => qApplies(d, r.ph.name) ? qText(qValue(r.fn, r.c, d.id)) : ''), qSummary(r.fn, r.ph, r.c), activeFiles(r.c).map(f => f.path).join('\n'),...STEPS.map(s=>stepSkipped(r.c,s.k)?r.c.skipReasons?.[s.k]||'':'')].map(q).join(','));
+  const lines = rows().map(r => [r.it.name, (r.it.tags || []).join(', '), r.fn.group || '', r.fn.name, r.fn.note, r.fn.release, r.ph.name, r.st.label, ...STEPS.map(s => stepAllText(r.c,s.k)), r.c.due, r.owner, r.c.ticket, r.c.updated, r.c.note, cellLinks(r.c).map(l => l.label ? `${l.label} <${l.target}>` : l.target).join('\n'), ...qInputs().map(d => qApplies(d, r.ph.name) ? qText(qValue(r.fn, r.c, d.id)) : ''), qSummary(r.fn, r.ph, r.c), activeFiles(r.c).map(f => f.path).join('\n'),...STEPS.map(s=>stepSkipped(r.c,s.k)?r.c.skipReasons?.[s.k]||'':''), qJudge(r.fn, r.ph, r.c)?.label || ''].map(q).join(','));
   ui.todoOnly = save;
   return '﻿' + [head.map(q).join(','), ...lines].join('\r\n');
 }

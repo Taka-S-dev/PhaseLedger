@@ -45,6 +45,7 @@ function viewInsights(){
     <div class="insight-summary"><span>期間内の検認完了 <strong>${m.total}<small>件</small></strong></span><span>レビューから検認までの中央値 <strong>${m.median===null?'—':m.median+'<small>日</small>'}</strong></span><span class="muted">${m.start} 〜 ${m.end}</span></div>
     ${m.invalid?`<p class="analysis-warning">日付の前後関係・未来日・手順の抜けがある ${m.invalid}件は集計に含めていません。<button data-act="analysisInvalid">記録を確認</button></p>`:''}
     ${chart}
+    ${viewQualityRate(rows({withArchived:true}))}
     <details class="analysis-details"><summary>集計値と数え方</summary><p>対象外の工程は除外。省略していない手順の日付が揃い、順番どおりで、本日以前に実際に検認した記録を数えます。検認そのものを省略した記録は、このグラフには含めません。中央値はレビューと検認を実施した${m.durationCount}件が対象です。過去の未完了・滞留件数は復元していません。</p>
     <div class="tablewrap"><table><thead><tr><th>週（月曜〜）</th><th>完了件数</th><th>期間内累積</th></tr></thead><tbody>${m.buckets.map(b=>`<tr><td>${b.from} 〜 ${b.to}</td><td>${insightDrillButton(b,b.count+'件')}</td><td>${b.cumulative}件</td></tr>`).join('')}</tbody></table></div></details>
     <details class="analysis-details"><summary>工程別の現在の実施状況</summary>${viewPhaseSummary()}</details>`;
