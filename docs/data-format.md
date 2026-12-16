@@ -44,6 +44,9 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 | 行を対象外にする・戻す | `setNa` |
 | レビュー予定日・チケット・担当・備考を変える | `setField` |
 | 品質の数字を入れる | `setMetric` |
+| 品質の数字の項目を足す・変える・外す | `setMetricItem`・`removeMetricItem` |
+| 品質の指標（計算式・％・使う工程）を足す・変える・外す | `setIndicator`・`removeIndicator` |
+| 品質の基準値（工程ごとの下限と上限）を入れる・消す | `setThreshold` |
 | リンクを足す・外す | `addLink`・`removeLink` |
 | 開発アイテムを足す | `addItem` |
 | 開発アイテムをアーカイブする・戻す | `setArchived` |
@@ -55,7 +58,8 @@ AI エージェントや自作のスクリプトが、開発の状況を読ん�
 ### できないこと
 
 - 削除（開発アイテム・機能・工程）と、添付ファイルを足すこと。人が画面で行います。
-- 開発アイテムの名前・タグ・責任者の変更、開発アイテムが通る工程の変更、設定（工程のひな形・品質の項目と基準値・滞留の日数）の変更。人が画面で行います。
+- 開発アイテムの名前・タグ・責任者の変更、開発アイテムが通る工程の変更、設定（工程のひな形・滞留の日数）の変更。人が画面で行います。
+- 入力済みの数字がある品質の項目を外すこと（数字も消えるため）。人が画面で行います。
 - データファイル `X.json` への直接の書き込み。必ず依頼ファイルで頼んでください。
 
 ## エージェントへの伝え方
@@ -303,6 +307,11 @@ id と名前は、状況ファイルの `items` と `records` にあります。
 | `setNa` | 行、`na`（true/false） | 行を対象外にする・戻す |
 | `setField` | 行、`field`、`value` | `due`（レビュー予定日）・`ticket`（チケット番号、複数はカンマ区切り）・`owner`（担当）・`note`（備考）を書き換える。`value` が空か `null` なら消す |
 | `setMetric` | 行（`scope: function` の数字なら開発アイテム・機能だけ）、`metric`（数字の id か名前）、`value`（数か `null`） | 品質の数字を入れる。`null` で消す。その工程で使わない数字は入れられない |
+| `setMetricItem` | `key` か `label`、`unit`・`integer`（true/false）・`scope`（`row` / `function`）・`phases`（工程の名前の配列、`null` ですべて）・`hint`（変えるものだけ） | 品質の数字の項目を足すか変える。入力済みの数字がある項目の `scope` は変えられない |
+| `removeMetricItem` | `key` か `label` | 品質の数字の項目を外す。指標で使っている項目と、入力済みの数字がある項目は外せない |
+| `setIndicator` | `key` か `label`、`numerator`・`denominator`・`percent`（true/false）・`phases`・`skipWhen`（変えるものだけ） | 指標を足すか変える。新しく足すときは `numerator` と `denominator` が要る |
+| `removeIndicator` | `key` か `label` | 指標と、その基準値を外す。入力済みの数字は残る |
+| `setThreshold` | `phase`（工程の名前）、`indicator`（指標の key か名前）、`min`・`max`（数か `null`） | 基準値を入れる。渡さなかった側はそのまま、`null` はその側を消す。達成・未達はすぐ判定し直す |
 | `addLink` | 行、`target`、`label`（任意） | リンクを足す。同じ場所がすでにあれば何もしない |
 | `removeLink` | 行、`target` | リンクを外す |
 | `addItem` | `name`、`owner`・`tags`（任意） | 開発アイテムを足す。工程は設定のひな形になる |
@@ -328,6 +337,28 @@ id と名前は、状況ファイルの `items` と `records` にあります。
   ]
 }
 ```
+
+品質の項目・指標・基準値を入れる例（外部設計の指摘の消化率を80%以上にする）：
+
+```json
+{
+  "format": "phaseledger-request", "version": 1, "by": "品質基準の取り込み", "dryRun": true,
+  "ops": [
+    {"op": "setMetricItem", "key": "fixed", "label": "修正済み件数", "unit": "件", "integer": true, "phases": ["外部設計", "内部設計"]},
+    {"op": "setIndicator", "key": "fixRate", "label": "指摘の消化率", "numerator": "fixed", "denominator": "findings", "percent": true},
+    {"op": "setIndicator", "key": "openPerPage", "label": "残りの指摘密度", "numerator": [{"key": "findings"}, {"key": "fixed", "sign": -1}], "denominator": "pages"},
+    {"op": "setThreshold", "phase": "外部設計", "indicator": "fixRate", "min": 80}
+  ]
+}
+```
+
+- 今の項目・指標・基準値は、状況ファイルの `metrics` と `thresholds` で確かめます。`key` はその `key` です。
+- `key` を渡すと、その項目を変えます（`label` も渡せば名前が変わります）。なければその `key` で新しく足します。`label` だけなら名前で探し、なければ新しく足します。**同じ名前の指標が2つある**ことがあるので（例：ページあたりと KLOC あたりの「指摘密度」）、変えるときは `key` で指定してください。
+- 操作は上から順に当てるので、前の操作で足した項目を、同じ依頼の後の操作で使えます。
+- 式は「分子 ÷ 分母」で、どちらも数字の `key` か名前を1つ、または `{"key", "sign"}` の配列で組みます（`sign` は `1` で足す、`-1` で引く。1つ目は足す）。文字で書いた式は受け付けません。
+- `percent` を変えると、入っている基準値も100倍・100分の1に直します。`percent: true` の指標の基準値は％で入れます（80%なら `80`）。
+- 工程は、回数（「（2回目）」）を付けない名前で指定します。
+- 基準値を変えると、全員の画面で達成・未達が変わります。**先に `dryRun` で変わる内容を人に見せ、確かめてもらってから反映してください。** もとにした基準表などがあれば `source` に入れてください。
 
 添付ファイルは、依頼では足せません。人が画面で添付してください（エビデンスとして、誰がいつ入れたかを残すため）。
 

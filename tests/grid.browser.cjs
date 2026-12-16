@@ -573,6 +573,40 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    check(hh.result.ok&&hh.next.settings.holidays['2027-05-06']==='振替休日'&&!('2027-01-01' in hh.next.settings.holidays),'single holidays are set and removed by request');
    const hs2=handoffStatus();check(JSON.stringify(hs2.calendar.offDays)==='[0,6]'&&hs2.calendar.holidays.some(x=>x.date==='2027-01-01'&&x.name==='元日'),'the status file lists the days off');
    state=sample();render();}
+  {// 品質の項目・指標・基準値を依頼で変える
+   const rq=(ops,x)=>handoffApply(JSON.stringify({format:'phaseledger-request',version:1,ops:ops,...x})),bad=(ops,why)=>{const r=rq(ops);check(!r.result.ok&&!r.next&&r.result.errors[0].message,why);return r.result.errors[0].message;};
+   const s0=state,f=state.items[0].functions[0],p=state.items[0].phases.find(x=>x.name==='外部設計'),row={itemId:state.items[0].id,functionId:f.id,phaseId:p.id};
+   const ops=[{op:'setMetricItem',key:'fixed',label:'修正済み件数',unit:'件',integer:true,phases:['外部設計','内部設計']},
+     {op:'setIndicator',key:'fixRate',label:'指摘の消化率',numerator:'fixed',denominator:'findings',percent:true},
+     {op:'setIndicator',key:'open',label:'残りの指摘密度',numerator:[{key:'findings'},{key:'修正済み件数',sign:-1}],denominator:'pages'},
+     {op:'setThreshold',phase:'外部設計',indicator:'指摘の消化率',min:80},
+     {op:'setMetric',...row,metric:'findings',value:10},{op:'setMetric',...row,metric:'fixed',value:7},{op:'setMetric',...row,metric:'pages',value:10}];
+   let r=rq(ops,{dryRun:true});check(r.result.ok&&r.result.dryRun&&state===s0&&!state.settings.quality,'a dry run leaves the data alone');
+   r=rq(ops);check(r.result.ok&&state===s0,'later operations can use the items added before them: '+JSON.stringify(r.result.errors));
+   check(r.result.changes.find(c=>c.op==='setThreshold').after==='80以上'&&r.result.changes[2].after.includes('(指摘件数 − 修正済み件数) ÷ ページ数'),'the changes are recorded in words');
+   state=r.next;render();const J=()=>qJudge(state.items[0].functions[0],p,getCell(state.items[0].functions[0],p.id));
+   check(J().code==='out','the new range is judged at once');
+   r=rq(ops);check(r.result.ok&&!r.result.changes.length,'sending the same request again changes nothing');
+   r=rq([{op:'setThreshold',phase:'外部設計',indicator:'fixRate',min:60,max:100}]);check(r.result.changes[0].before==='80以上'&&r.result.changes[0].after==='60〜100','a range change keeps before and after');
+   state=r.next;check(J().code==='ok','a changed range is judged again');
+   r=rq([{op:'setIndicator',key:'fixRate',percent:false}]);check(r.next.settings.quality.thresholds['外部設計'].fixRate.min===0.6&&r.result.changes.some(c=>c.field==='threshold.fixRate'),'changing the percentage converts the range');
+   bad([{op:'setThreshold',phase:'単体テスト',indicator:'fixRate',min:1}],'a range for a process that does not use the indicator is refused');
+   bad([{op:'setThreshold',phase:'ない工程',indicator:'fixRate',min:1}],'an unknown process is refused');
+   bad([{op:'setThreshold',phase:'外部設計',indicator:'fixRate',min:200}],'a lower limit above the upper limit is refused');
+   bad([{op:'setThreshold',phase:'外部設計',indicator:'fixRate',min:'80'}],'a range must be a number');
+   check(bad([{op:'setThreshold',phase:'外部設計',indicator:'指摘密度',min:1}],'an ambiguous name is refused').includes('findingsPerKloc'),'the error lists the keys to choose from');
+   bad([{op:'setIndicator',label:'だめな式',numerator:'ない数字',denominator:'pages'}],'a formula with an unknown figure is refused');
+   bad([{op:'setIndicator',label:'だめな式',numerator:['findings','findings'],denominator:'pages'}],'a figure is used once per side');
+   bad([{op:'setIndicator',label:'だめな式',numerator:'findings'}],'a new indicator needs both sides');
+   bad([{op:'setIndicator',key:'open',phases:['単体テスト']}],'an indicator that could never appear is refused');
+   bad([{op:'setIndicator',key:'__proto__',label:'x',numerator:'findings',denominator:'pages'}],'a reserved key is refused');
+   bad([{op:'removeMetricItem',key:'fixed'}],'a figure used by an indicator is not removed');
+   check(bad([{op:'removeIndicator',key:'fixRate'},{op:'removeIndicator',key:'open'},{op:'removeMetricItem',key:'fixed'}],'a figure with values is not removed').includes('入力済み'),'the reason is given');
+   bad([{op:'setMetricItem',key:'fixed',scope:'function'}],'the scope of a figure with values is kept');
+   r=rq([{op:'removeIndicator',key:'fixRate'},{op:'setMetricItem',key:'spare',label:'予備'},{op:'removeMetricItem',key:'spare'},{op:'setMetricItem',key:'fixed',label:'対応済み件数'}]);
+   check(r.result.ok&&!r.next.settings.quality.indicators.some(i=>i.id==='fixRate')&&!r.next.settings.quality.thresholds['外部設計']&&r.next.settings.quality.inputs.find(i=>i.id==='fixed').label==='対応済み件数','indicators are removed with their ranges, and figures renamed');
+   check(historyField('threshold.fixRate')==='基準値'&&historyField('indicator.fixRate')==='内容','the history names the quality changes');
+   state=sample();render();}
   {// 表示中の画面をHTMLで保存：見るだけの静的なファイルにする
    for(const tab of ['matrix','list','todo','analysis']){ui.tab=tab;render();
      const html=snapshotHtml(),doc=new DOMParser().parseFromString(html,'text/html');

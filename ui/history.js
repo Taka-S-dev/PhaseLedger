@@ -56,6 +56,8 @@ function historyField(f){
   if (a === 'steps' && step) return step.l;
   if (a === 'rounds' && step) return `${step.l}（回）`;
   if (a === 'skipped' && step) return `${step.l}の省略`;
+  if (a === 'metricItem' || a === 'indicator') return '内容';
+  if (a === 'threshold') return '基準値';
   if (a === 'metrics') return qInput(b)?.label || b;
   return HISTORY_FIELD[f] || f;
 }

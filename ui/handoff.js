@@ -123,6 +123,60 @@ function hoText(v, what, max = 2000){
   return v.trim();
 }
 
+// ---- 品質の項目・指標・基準値の依頼 ----
+// key（id）か label（名前）で探す。名前が同じものが2つ以上あれば key を求める
+function hoQuality(list, key, what){
+  if (typeof key !== 'string' || !key.trim()) throw new Error(`${what}を key か名前で指定してください`);
+  const v = key.trim(), x = list.find(e => e.id === v);
+  if (x) return x;
+  const m = list.filter(e => e.label === v);
+  if (m.length > 1) throw new Error(`${what}「${v}」は同じ名前が${m.length}つあります。key で指定してください（${m.map(e => e.id).join(' / ')}）`);
+  return m[0] || null;
+}
+function hoQualityNeed(list, key, what){
+  const x = hoQuality(list, key, what);
+  if (!x) throw new Error(`${what}「${key}」はありません（${list.map(e => `${e.id}：${e.label}`).join(' / ') || 'まだ1つもありません'}）`);
+  return x;
+}
+// 足すか変えるか。key か label で今あるものを探し、なければ新しく作る（key を渡せばそれを id にする）
+function hoQualityUpsert(list, op, what){
+  let x = op.key != null ? (typeof op.key === 'string' && list.find(e => e.id === op.key)) || null : hoQuality(list, op.label, what);
+  const label = op.label === undefined ? undefined : hoText(op.label, 'label', Q_LABEL_MAX);
+  if (label === '') throw new Error('label は空にできません');
+  if (x) return {x, isNew:false, label};
+  if (op.key != null && (typeof op.key !== 'string' || !ID_RE.test(op.key))) throw new Error('key は英数字と _ - で64文字までにしてください');
+  if (label === undefined) throw new Error(`${what}「${op.key}」はありません。新しく足すなら label を指定してください`);
+  if (list.length >= Q_LIST_MAX) throw new Error(`${what}は${Q_LIST_MAX}個までです`);
+  return {x:{id:op.key ?? uid(), label}, isNew:true, label};
+}
+function hoFlag(v, what){ if (typeof v !== 'boolean') throw new Error(`${what} は true か false で指定してください`); return v; }
+function hoPhase(v){
+  const names = qPhaseNames();
+  if (typeof v !== 'string' || !names.includes(v.trim()) || FORBIDDEN_KEYS.has(v.trim())) throw new Error(`工程「${v}」はありません（${names.join(' / ')}）`);
+  return v.trim();
+}
+function hoPhases(v){
+  if (v === null) return null;
+  if (!Array.isArray(v) || !v.length) throw new Error('phases は工程の名前の配列か null で指定してください');
+  return [...new Set(v.map(hoPhase))];
+}
+// 式の片側。数字の key か名前を1つ、または {key, sign} の配列（状況ファイルの numeratorTerms と同じ形）
+function hoTerms(v, what){
+  const list = Array.isArray(v) ? v : [v];
+  if (!list.length || list.length > Q_TERM_MAX + 1) throw new Error(`${what} は1〜${Q_TERM_MAX + 1}個の数字で指定してください`);
+  const terms = list.map(t => {
+    const o = isObj(t) ? t : {key:t}, sign = o.sign ?? 1;
+    if (sign !== 1 && sign !== -1) throw new Error(`${what} の sign は 1（足す）か -1（引く）で指定してください`);
+    return {id:hoQualityNeed(qInputs(), o.key, '品質の数字').id, sign};
+  });
+  if (terms[0].sign !== 1) throw new Error(`${what} の1つ目は足す数字にしてください`);
+  if (new Set(terms.map(t => t.id)).size !== terms.length) throw new Error(`${what} に同じ数字が2回あります`);
+  return terms;
+}
+const hoItemText = d => [d.label, `単位 ${d.unit || 'なし'}`, d.int ? '整数だけ' : '小数も可', d.scope === 'function' ? '機能に1つ' : `工程ごと（${d.phases?.length ? d.phases.join('・') : 'すべての工程'}）`].join('、');
+const hoIndText = i => [`${i.label} ＝ ${qFormula(i)}`, ...(i.percent ? ['％'] : []), ...(i.phases?.length ? [`使う工程 ${i.phases.join('・')}`] : []), ...(i.skipWhen ? [`「${qInput(i.skipWhen)?.label ?? i.skipWhen}」がある行では出さない`] : [])].join('、');
+const hoRangeText = r => r && (qNum(r.min) || qNum(r.max)) ? qRange({min:r.min ?? null, max:r.max ?? null}) : null;
+
 // 1つの操作を data に当て、変わった所を返す。失敗したら例外を投げる（呼び出し側で依頼全体を取りやめる）。
 function hoApplyOp(data, op){
   if (!isObj(op)) throw new Error('操作はオブジェクトで指定してください');
@@ -213,6 +267,81 @@ function hoApplyOp(data, op){
       const before = (def.scope === 'function' ? fn.metrics?.[def.id] : fn.cells[phId]?.metrics?.[def.id]) ?? null;
       qStore(fn, phId, def.id, n);
       note(where, `metrics.${def.id}`, before, n);
+      break;
+    }
+    // ---- 品質の項目・指標・基準値（handoffApply が state を data に差し替えているので、qInputs などは data を見る） ----
+    case 'setMetricItem': {
+      const q = qEditable(), {x, isNew, label} = hoQualityUpsert(q.inputs, op, '品質の数字'), before = isNew ? null : hoItemText(x);
+      if (isNew) Object.assign(x, {unit:'', int:false, scope:'row'});
+      if (label !== undefined) x.label = label;
+      if (op.unit !== undefined) x.unit = hoText(op.unit, 'unit', Q_UNIT_MAX);
+      if (op.integer !== undefined) x.int = hoFlag(op.integer, 'integer');
+      if (op.hint !== undefined) x.hint = hoText(op.hint, 'hint', 200);
+      if (op.scope !== undefined && op.scope !== x.scope){
+        if (!['row', 'function'].includes(op.scope)) throw new Error('scope は row（工程ごと）か function（機能に1つ）で指定してください');
+        const n = isNew ? 0 : qUsage(x.id);
+        if (n) throw new Error(`「${x.label}」には入力済みの数字が${n}件あるので、scope は変えられません。新しい数字として足してください`);
+        x.scope = op.scope;
+      }
+      if (op.phases !== undefined){ const p = hoPhases(op.phases); if (p) x.phases = p; else delete x.phases; }
+      if (isNew) q.inputs.push(x);
+      note(`品質の数字 / ${x.label}`, `metricItem.${x.id}`, before, hoItemText(x));
+      break;
+    }
+    case 'removeMetricItem': {
+      const q = qEditable(), x = hoQualityNeed(q.inputs, op.key ?? op.label, '品質の数字');
+      const used = q.indicators.filter(i => qTermIds(i).includes(x.id) || i.skipWhen === x.id), n = qUsage(x.id);
+      if (used.length) throw new Error(`「${x.label}」は指標（${used.map(i => `${i.id}：${i.label}`).join(' / ')}）で使っています。先にその指標を変えるか外してください`);
+      if (n) throw new Error(`「${x.label}」には入力済みの数字が${n}件あります。消すと数字も消えるので、人が画面で消してください`);
+      q.inputs = q.inputs.filter(i => i !== x);
+      note(`品質の数字 / ${x.label}`, `metricItem.${x.id}`, hoItemText(x), null);
+      break;
+    }
+    case 'setIndicator': {
+      const q = qEditable(), {x, isNew, label} = hoQualityUpsert(q.indicators, op, '品質の指標'), before = isNew ? null : hoIndText(x);
+      if (isNew && (op.numerator === undefined || op.denominator === undefined)) throw new Error('新しい指標には numerator（分子）と denominator（分母）を指定してください');
+      if (label !== undefined) x.label = label;
+      for (const [k, name] of [['num', 'numerator'], ['den', 'denominator']]){
+        if (op[name] === undefined) continue;
+        const [first, ...more] = hoTerms(op[name], name);
+        x[k] = first.id;
+        if (more.length) x[Q_SIDES[k]] = more; else delete x[Q_SIDES[k]];
+      }
+      if (op.skipWhen !== undefined){ if (op.skipWhen === null) delete x.skipWhen; else x.skipWhen = hoQualityNeed(q.inputs, op.skipWhen, '品質の数字').id; }
+      if (op.phases !== undefined){ const p = hoPhases(op.phases); if (p) x.phases = p; else delete x.phases; }
+      // 選んだ工程で使わない数字が式にあると、その工程では決して出ない指標になるので断る
+      for (const ph of x.phases || []) for (const id of qTermIds(x)) if (!qApplies(qInput(id), ph)) throw new Error(`「${qInput(id).label}」は工程「${ph}」では使わない数字です。先に setMetricItem の phases で使う工程に足してください`);
+      const ranges = Object.entries(q.thresholds || {}).map(([ph, per]) => [ph, hoRangeText(qOwn(per, x.id))]);
+      if (op.percent !== undefined) qSetPercent(q, x, hoFlag(op.percent, 'percent'));
+      if (isNew) q.indicators.push(x);
+      note(`品質の指標 / ${x.label}`, `indicator.${x.id}`, before, hoIndText(x));
+      for (const [ph, was] of ranges) note(`品質の基準値 / ${ph} / ${x.label}`, `threshold.${x.id}`, was, hoRangeText(qOwn(q.thresholds[ph], x.id)));
+      break;
+    }
+    case 'removeIndicator': {
+      const q = qEditable(), x = hoQualityNeed(q.indicators, op.key ?? op.label, '品質の指標');
+      q.indicators = q.indicators.filter(i => i !== x);
+      note(`品質の指標 / ${x.label}`, `indicator.${x.id}`, hoIndText(x), null);
+      for (const [ph, per] of Object.entries(q.thresholds || {})){
+        const was = hoRangeText(qOwn(per, x.id));
+        delete per[x.id]; if (!Object.keys(per).length) delete q.thresholds[ph];
+        note(`品質の基準値 / ${ph} / ${x.label}`, `threshold.${x.id}`, was, null);
+      }
+      break;
+    }
+    case 'setThreshold': {
+      const x = hoQualityNeed(qIndicators(), op.indicator, '品質の指標'), ph = hoPhase(op.phase);
+      if (op.min === undefined && op.max === undefined) throw new Error('min か max を指定してください（null で消す）');
+      for (const k of ['min', 'max']) if (op[k] != null && (!qNum(op[k]) || op[k] > Q_MAX)) throw new Error(`${k} は0以上の数か null で指定してください`);
+      const clears = op.min == null && op.max == null;
+      if (!clears && !qIndApplies(x, ph)) throw new Error(`指標「${x.label}」は工程「${ph}」では使いません`);
+      const T = ((data.settings.quality ||= {}).thresholds ||= {}), was = qOwn(qOwn(T, ph), x.id), r = {...was};
+      for (const k of ['min', 'max']) if (op[k] !== undefined){ if (op[k] === null) delete r[k]; else r[k] = op[k]; }
+      if (qNum(r.min) && qNum(r.max) && r.min > r.max) throw new Error(`下限（${r.min}）が上限（${r.max}）より大きくなっています`);
+      const per = Object.hasOwn(T, ph) ? T[ph] : (T[ph] = {});
+      if (Object.keys(r).length) per[x.id] = r; else delete per[x.id];
+      if (!Object.keys(per).length) delete T[ph];
+      note(`品質の基準値 / ${ph} / ${x.label}`, `threshold.${x.id}`, hoRangeText(was), hoRangeText(r));
       break;
     }
     case 'addItem': {
@@ -347,14 +476,16 @@ function handoffApply(text, {name = ''} = {}){
     result.errors.push({message:'依頼を作ったあとにデータが変わりました。状況ファイルを読み直してから依頼してください', current:state.savedAt || null});
     return {result};
   }
-  const next = clone(state);
+  const next = clone(state), current = state;
   HO_TOUCH = {via:'request', ...(result.by ? {by:result.by} : {}), ...(result.source ? {source:result.source} : {}), ...(name ? {request:name.slice(0, 200)} : {})};
+  // 品質の項目などは state から引くので、当てているあいだだけ写しに差し替える（前の操作で足した項目を、次の操作で使えるように）
+  state = next;
   try {
     req.ops.forEach((op, index) => {
       try { result.changes.push(...hoApplyOp(next, op).map(c => ({index, op:op.op, ...c}))); }
       catch (e) { result.errors.push({index, op:isObj(op) ? op.op : undefined, message:e.message}); }
     });
-  } finally { HO_TOUCH = null; }
+  } finally { HO_TOUCH = null; state = current; }
   if (!result.errors.length){
     try { validate(clone(next)); }
     catch (e) { result.errors.push({message:'反映するとデータの形が崩れるため取りやめました: ' + e.message}); }

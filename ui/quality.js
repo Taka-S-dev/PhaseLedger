@@ -75,6 +75,13 @@ function qEditable(){
   return q;
 }
 
+// ％にすると値が100倍になるので、入れてある基準値も合わせて直す
+function qSetPercent(q, ind, on){
+  if (!!ind.percent === on) return;
+  if (on) ind.percent = true; else delete ind.percent;
+  for (const per of Object.values(q.thresholds || {})){ const r = qOwn(per, ind.id); if (r) for (const k of ['min', 'max']) if (qNum(r[k])) r[k] = Number((r[k] * (on ? 100 : 0.01)).toPrecision(12)); }
+}
+
 // ---- 値 ----
 const qFunctionMetrics = fn => Object.fromEntries(qInputs().filter(d => d.scope === 'function').map(d => [d.id, fn.metrics?.[d.id] ?? null]));
 function qValue(fn, c, id){
@@ -371,10 +378,7 @@ document.addEventListener('change', e => {
         d.scope = t.value;
       } else if (f === 'skipWhen'){ if (t.value) d.skipWhen = t.value; else delete d.skipWhen; }
       else if (f === 'percent'){
-        // ％にすると値が100倍になるので、入れてある基準値も合わせて直す
-        const by = t.checked ? 100 : 0.01;
-        if (t.checked) d.percent = true; else delete d.percent;
-        for (const per of Object.values(q.thresholds || {})){ const r = qOwn(per, d.id); if (r) for (const k of ['min', 'max']) if (qNum(r[k])) r[k] = Number((r[k] * by).toPrecision(12)); }
+        qSetPercent(q, d, t.checked);
       } else if (f === 'term' || f === 'sign'){
         const term = d[Q_SIDES[t.dataset.side]]?.[+t.dataset.t];
         if (!term || !t.value) return;
