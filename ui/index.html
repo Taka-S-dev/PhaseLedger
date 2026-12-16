@@ -108,10 +108,8 @@ thead th{font-size:12px;color:var(--muted);font-weight:600;background:var(--pane
 
 /* matrix */
 .matrix th.fname{font-weight:500;min-width:170px}
-.matrix{width:auto}
 .todo-lead{margin:0;padding:8px 14px 0;font-size:12px}
 .matrix td{padding:4px}
-.matrix th:nth-child(n+3){width:150px}
 .matrix .pband{background:color-mix(in srgb,var(--ink) 4%,transparent)}
 .matrix th .round{margin-left:6px;font-size:10.5px;font-weight:600;padding:0 6px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}
 .matrix tr.itemrow th{background:var(--bg);padding:8px 10px}
@@ -125,8 +123,6 @@ thead th{font-size:12px;color:var(--muted);font-weight:600;background:var(--pane
 dialog .taghint{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .itemhead .spacer{flex:1}
 .panel>.itemhead{padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);border-radius:10px 10px 0 0}
-.matrix th:first-child{width:230px}
-.matrix th:nth-child(2){width:80px}
 .phrow input[type=text]{min-width:0}
 .itemhead button,.rowbtns button{padding:2px 8px;font-size:12px}
 .rowbtns{opacity:0;margin-left:6px}
@@ -992,7 +988,7 @@ function cellButton(it, fn, ph){
   const sub = st.code === 'todo' && c.due ? `予定 ${short(c.due)}` : '';
   const sel = isOpen(it, fn, ph);
   return `<button class="cell st-${st.code}${dim?' dim':''}${sel?' sel':''}" data-act="open" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" data-ph="${esc(ph.id)}" title="${esc(STATUS_INFO[st.code].d)}">
-    ${pips}<span class="clabel">${esc(st.label)}${sub?` <span style="font-weight:400">${sub}</span>`:''}</span></button>`;
+    ${pips}<span class="clabel">${esc(st.label).replace(/（[^）]*）/, '<span class="keep">$&</span>')}${sub?` <span class="keep" style="font-weight:400">${sub}</span>`:''}</span></button>`;
 }
 
 function fnVisible(it, fn){
@@ -1060,7 +1056,8 @@ function itemSection(it, {archived = false} = {}){
     ${movable ? reorderHandle('ドラッグで開発アイテムの順番を変える') : ''}<span class="iname">${esc(it.name)}</span>${tagChips(it, archived)}<span class="muted">${esc(it.owner)}</span>
     <span class="muted">必要手順完了 ${a}/${t}（${pct(a,t)}%）</span><span class="spacer"></span>
     ${buttons}</div>
-    <div class="tablewrap"><table class="matrix">
+    <div class="tablewrap"><table class="matrix" style="--phases:${P.length}">
+    <colgroup><col class="col-fn"><col class="col-owner">${P.map(() => '<col class="col-ph">').join('')}</colgroup>
     <thead><tr><th>機能</th><th>担当</th>${P.map((p, i)=>`<th${pcls[i]} title="${esc(p.name)}${archived ? '' : '（右クリックで工程の操作）'}"${archived ? '' : ` data-phmenu data-item="${esc(it.id)}" data-ph="${esc(p.id)}"`}>${phHead(p)}</th>`).join('')}</tr></thead>
     <tbody>${body}</tbody></table></div></section>`;
 }

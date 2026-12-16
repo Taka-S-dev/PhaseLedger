@@ -507,13 +507,20 @@ const detailCol=()=>GRID_COLS.findIndex(c=>c[0]==='detail');
    await Promise.resolve();undoLatest();check(!isHolidayDate(wd),'the change can be undone');$('#holDlg').close();
    timeline.mode='gantt';timeline.range='8';render();check(document.querySelector('#view .tl-off'),'the timeline shades days off');
    timeline.month='';ui.tab='matrix';render();
-   // 機能名が長くても、工程の列はアイテムごとにずれない
-   {const tabs=[...document.querySelectorAll('#view table.matrix')];
-    if(tabs.length>1){const lf=state.items.find(x=>x.id===tabs[0].closest('section').querySelector('[data-item]')?.dataset.item)?.functions[0];
-     const keep=lf&&lf.name;if(lf){lf.name='とても長い機能の名前'.repeat(6);render();}
-     const xs=[...document.querySelectorAll('#view table.matrix')].map(t=>t.querySelector('thead th:nth-child(3)')?.getBoundingClientRect().left).filter(x=>x!=null);
-     check(xs.length>1&&xs.every(x=>Math.abs(x-xs[0])<1),'the process columns line up across items even with a long function name');
-     if(lf){lf.name=keep;render();}}}
+   // 機能名・担当・工程名・印の下の文言が長くても、工程の数が違っても、工程の列はアイテムごとにずれない
+   {const keep=state;state=JSON.parse(JSON.stringify(strip(state)));
+    const a=state.items[0],b=JSON.parse(JSON.stringify(a));b.id='align-b';b.name='列の確認';b.functions.forEach((f,i)=>{f.id='align-f'+i;});
+    state.items=[a,b];b.phases=b.phases.slice(0,2);
+    const lefts=()=>[...document.querySelectorAll('#view table.matrix')].map(t=>[...t.querySelectorAll('thead th')].slice(0,4).map(x=>Math.round(x.getBoundingClientRect().left)).join());
+    const same=why=>{render();const l=lefts();check(l.length===2&&l[0].split(',').length===4&&l[0]===l[1],'the process columns line up across items: '+why+' '+l.join(' / '));};
+    same('different number of processes');
+    const f=b.functions[0];f.name='とても長い機能の名前'.repeat(6);f.owner='LongOwnerName'.repeat(4);same('long function and owner names');
+    const c=getCell(f,b.phases[0].id);c.na=false;c.steps={};c.skipReasons={};c.due='2020-01-01';f.cells[b.phases[0].id]=c;
+    same('overdue label');check([...document.querySelectorAll('#view .clabel')].some(x=>x.textContent.startsWith('レビュー期限超過')),'the overdue label is on screen');
+    const lab=[...document.querySelectorAll('#view .clabel')].find(x=>x.textContent.startsWith('レビュー期限超過')),cb=lab.closest('td').getBoundingClientRect(),lb=lab.getBoundingClientRect();
+    check(lb.right<=cb.right+1,'the overdue label stays inside its cell');
+    b.phases[0].name='とても長い工程の名前'.repeat(3);same('long process name');
+    state=keep;render();}
    // CSV で書き出して読み込む
    state.settings.holidays={'2027-01-01':'元日','2027-05-03':'=憲法記念日'};
    const csv=holidayCsvText();check(csv.includes('2027-01-01,元日')&&csv.includes("2027-05-03,'=憲法記念日")&&csv.startsWith('﻿日付,名前'),'holidays are written as CSV, safe for Excel');

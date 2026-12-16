@@ -291,15 +291,26 @@ body.archive-view #fItem,body.archive-view #filterMore,body.archive-view #clearF
 .rel-mark.soon b{color:var(--accent-ink);background:var(--accent);font-weight:700}
 .rel-mark.late b{color:var(--panel);background:var(--over);font-weight:700}
 .rel-mark.done{opacity:.7}
-/* 機能名と担当の列は幅を決めておく。アイテムごとに別の表なので、中身で幅が変わると工程の列の位置がアイテムごとにずれる。
-   長い機能名は2行まで折り返し、全文はマウスを乗せると出る。✎ ✕ は名前の右に並べたまま次の行に落とさない */
-.matrix .fn-box{box-sizing:border-box;width:230px}
+/* 列の幅はすべて決めておく。アイテムごとに別の表なので、中身で幅が変わると工程の列の位置がアイテムごとにずれる。
+   印の下の文言や工程名が長いときは、列を広げずに折り返す。
+   長い機能名は3行まで折り返し、全文はマウスを乗せると出る。✎ ✕ は名前の右に並べたまま次の行に落とさない */
+.matrix{table-layout:fixed;width:calc(350px + 150px*var(--phases))}
+.matrix .col-fn{width:270px}
+.matrix .col-owner{width:80px}
+.matrix .col-ph{width:150px}
+.matrix thead th{white-space:normal;overflow-wrap:anywhere}
+.matrix .cell{box-sizing:border-box;min-width:0;white-space:normal}
+.matrix .cell .clabel{max-width:100%;overflow-wrap:anywhere}
+.matrix .cell .clabel .keep{display:inline-block}
+.matrix .cell .pips{flex-wrap:wrap}
+.matrix .fn-box{box-sizing:border-box}
 .matrix .fn-line{display:flex;align-items:center}
-.matrix .fn-text{flex:1;min-width:0;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.matrix .fn-line .rowbtns{flex:none;white-space:nowrap}
+.matrix .fn-text{flex:1;min-width:0;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.matrix .fn-line .rowbtns{flex:none;display:flex;white-space:nowrap}
+.matrix .fn-line .rowbtns button{padding:2px 5px}
 .matrix .fn-line .drag-handle{flex:none}
 .matrix th.fname .fnote{max-width:none}
-.matrix .owner-box{width:80px;overflow-wrap:anywhere}
+.matrix .owner-box{overflow-wrap:anywhere}
 /* 入力欄の下に出す候補（ダイアログの中） */
 .suggest-wrap{position:relative;display:block}
 .suggest-wrap>input{width:100%;box-sizing:border-box}
