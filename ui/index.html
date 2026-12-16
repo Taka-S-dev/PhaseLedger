@@ -125,7 +125,7 @@ thead th{font-size:12px;color:var(--muted);font-weight:600;background:var(--pane
 dialog .taghint{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .itemhead .spacer{flex:1}
 .panel>.itemhead{padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);border-radius:10px 10px 0 0}
-.matrix th:first-child{width:210px}
+.matrix th:first-child{width:230px}
 .matrix th:nth-child(2){width:80px}
 .phrow input[type=text]{min-width:0}
 .itemhead button,.rowbtns button{padding:2px 8px;font-size:12px}
@@ -1039,10 +1039,10 @@ function itemSection(it, {archived = false} = {}){
      body += `<tr class="fgroup"><th colspan="${span}"><span class="fgroup-name">${esc(seg.group)}</span><span class="muted">${seg.fns.length}件・必要手順完了 ${ga}/${gt}</span></th></tr>`;
    }
    for (const fn of seg.fns){
-    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.note||'')}">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}${esc(fn.name)}<span class="rowbtns">
+    body += `<tr ${seg.group ? 'class="in-group" ' : ''}${archived ? '' : reorderAttrs('functions', fn.id, `data-reorder-item="${esc(it.id)}"`)}><th class="fname" title="${esc(fn.name + (fn.note ? '\n' + fn.note : ''))}"><div class="fn-box"><div class="fn-line">${archived ? '' : reorderHandle('ドラッグで機能の順番を変える')}<span class="fn-text">${esc(fn.name)}</span><span class="rowbtns">
       <button data-act="editFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="編集">✎</button>
-      <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span>${releaseMark(it, fn)}${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</th>
-      <td class="muted">${esc(fn.owner)}</td>${P.map((ph, i) => `<td${pcls[i]}>${cellButton(it, fn, ph)}</td>`).join('')}</tr>`;
+      <button data-act="delFn" data-item="${esc(it.id)}" data-fn="${esc(fn.id)}" title="削除">✕</button></span></div>${releaseMark(it, fn)}${fn.note ? `<span class="fnote">${esc(fn.note)}</span>` : ''}</div></th>
+      <td class="muted"><div class="owner-box">${esc(fn.owner)}</div></td>${P.map((ph, i) => `<td${pcls[i]}>${cellButton(it, fn, ph)}</td>`).join('')}</tr>`;
    }
   }
   // タグでまとめて表示しているときは、同じアイテムが複数の場所に出るので、アイテムの並べ替えはしない
